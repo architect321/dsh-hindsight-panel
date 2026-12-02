@@ -151,33 +151,36 @@ async function tick() {
   assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
   // 「记忆统计」与「最近活动」之间保留留白（marginTop 20）。
   assert.match(SOURCE, /marginTop: 20 \} \}, t\('recentActivity'\)/)
-  // 三列左对齐、列间距 50px：行是 grid，三列宽 max-content，column-gap 50px。
+  // 四列左对齐、列间距 50px：行是 grid，四列宽 max-content，column-gap 50px。
   const rowStart = SOURCE.indexOf('.hsp-activity{')
   assert.ok(rowStart >= 0, '缺少 hsp-activity 样式')
   const rowRule = SOURCE.slice(rowStart, SOURCE.indexOf('}', rowStart) + 1)
   assert.match(rowRule, /display:grid/)
-  assert.match(rowRule, /grid-template-columns:max-content max-content max-content/)
+  assert.match(rowRule, /grid-template-columns:max-content max-content max-content max-content/)
   assert.match(rowRule, /column-gap:50px/)
-  // 共享网格：容器 class 存在，且用 @supports 切到 subgrid，行跨满三列参与同一组轨道。
+  // 共享网格：容器 class 存在，且用 @supports 切到 subgrid，行跨满四列参与同一组轨道。
   assert.match(SOURCE, /className: 'hsp-activity-list'/)
   assert.match(SOURCE, /@supports \(grid-template-columns: subgrid\)/)
   assert.match(SOURCE, /grid-column:1 \/ -1;grid-template-columns:subgrid/)
-  for (const cls of ['hsp-activity-time', 'hsp-activity-event', 'hsp-activity-duration']) {
+  assert.match(SOURCE, /grid-template-columns:max-content max-content max-content max-content;[\s\S]{0,80}column-gap:50px;align-items:baseline/)
+  for (const cls of ['hsp-activity-time', 'hsp-activity-event', 'hsp-activity-duration', 'hsp-activity-bank']) {
     const at = SOURCE.indexOf('.' + cls + '{')
     assert.ok(at >= 0, '缺少 ' + cls + ' 样式')
     const rule = SOURCE.slice(at, SOURCE.indexOf('}', at) + 1)
     assert.match(rule, /text-align:left/, cls + ' 应左对齐')
     assert.ok(rule.indexOf('min-width') < 0, cls + ' 不应再用 min-width')
   }
-  // 顺序：时间戳 → 活动名（内含 bank 标签）→ 时长，保证每行恰好三列。
+  // 顺序：时间戳 → 活动名 → 时长 → 所属 bank，保证每行恰好四列。
   const rowBody = SOURCE.slice(SOURCE.indexOf("className: 'hsp-activity'"), SOURCE.indexOf("className: 'hsp-activity'") + 900)
   const t0 = rowBody.indexOf("'hsp-activity-time'")
   const t1 = rowBody.indexOf("'hsp-activity-event'")
   const t2 = rowBody.indexOf("'hsp-activity-duration'")
-  assert.ok(t0 >= 0 && t0 < t1 && t1 < t2, '活动行顺序应为 时间戳 → 活动名 → 时长')
-  const chipAt = rowBody.indexOf("'hsp-chip'")
-  assert.ok(chipAt > t1 && chipAt < t2, 'bank 标签应嵌在活动名单元格内，不单独占一列')
-  console.log('ok 5 合并卡片、无总标题、三列左对齐且列间距 50px')
+  const t3 = rowBody.indexOf("'hsp-activity-bank'")
+  assert.ok(t0 >= 0 && t0 < t1 && t1 < t2 && t2 < t3, '活动行顺序应为 时间戳 → 活动名 → 时长 → 所属 bank')
+  // bank 列显示 bank 名；没有 bank 的活动显示占位符。
+  assert.match(rowBody, /item\.bank === '' \? t\('activityNoBank'\) : item\.bank/)
+  assert.match(SOURCE, /activityNoBank: '—'/)
+  console.log('ok 5 合并卡片、无总标题、四列左对齐且列间距 50px')
 }
 
 console.log('全部通过')
