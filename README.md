@@ -28,7 +28,7 @@
 
 生效方式：client 半改动刷新页面（Ctrl+R）即可；host 半（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-侧栏状态标点有离线测试：`npm test`（即 `node test/status-dot.test.mjs`，只用 node，不需要浏览器或额外依赖），覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停。
+侧栏状态标点有离线测试：`node test/status-dot.test.mjs`（装了 npm 的机器也可 `npm test`，两者是同一条命令；只用 node，不需要浏览器或额外依赖），覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
