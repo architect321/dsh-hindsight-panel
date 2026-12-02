@@ -151,26 +151,29 @@ async function tick() {
   assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
   // 「记忆统计」与「最近活动」之间保留留白（marginTop 20）。
   assert.match(SOURCE, /marginTop: 20 \} \}, t\('recentActivity'\)/)
-  // 消耗时长紧跟活动名：不再用 margin-left:auto 推到行尾，文字保持左对齐。
-  const durationStart = SOURCE.indexOf('.hsp-activity-duration{')
-  assert.ok(durationStart >= 0, '缺少 hsp-activity-duration 样式')
-  const durationRule = SOURCE.slice(durationStart, SOURCE.indexOf('}', durationStart) + 1)
-  assert.ok(durationRule.indexOf('margin-left:auto') < 0, '时长不应再被推到最右侧')
-  assert.ok(durationRule.indexOf('text-align:right') < 0, '时长应保持左对齐')
-  // 两个间距相等：都用同一个 flex gap（16px），时间戳不再用 min-width 撑大间距。
+  // 三列左对齐、列间距 50px：行是 grid，三列宽 max-content，column-gap 50px。
   const rowStart = SOURCE.indexOf('.hsp-activity{')
   assert.ok(rowStart >= 0, '缺少 hsp-activity 样式')
   const rowRule = SOURCE.slice(rowStart, SOURCE.indexOf('}', rowStart) + 1)
-  assert.match(rowRule, /gap:16px/)
-  const timeStart = SOURCE.indexOf('.hsp-activity-time{')
-  assert.ok(timeStart >= 0, '缺少 hsp-activity-time 样式')
-  const timeRule = SOURCE.slice(timeStart, SOURCE.indexOf('}', timeStart) + 1)
-  assert.ok(timeRule.indexOf('min-width') < 0, '时间戳不应再用 min-width 撑大与活动名的间距')
-  // 顺序：时间戳、活动名、时长、bank 标签，保证名称→时长之间没有别的元素。
-  const rowBody = SOURCE.slice(SOURCE.indexOf('className: \'hsp-activity\''), SOURCE.indexOf('className: \'hsp-activity\'' ) + 900)
-  const order = [rowBody.indexOf("'hsp-activity-time'"), rowBody.indexOf("'hsp-activity-event'"), rowBody.indexOf("'hsp-activity-duration'"), rowBody.indexOf("'hsp-chip'")]
-  assert.ok(order[0] < order[1] && order[1] < order[2] && order[2] < order[3], '活动行顺序应为 时间戳 → 活动名 → 时长 → bank 标签')
-  console.log('ok 5 合并卡片、无总标题、两间距相等且时长紧跟活动名')
+  assert.match(rowRule, /display:grid/)
+  assert.match(rowRule, /grid-template-columns:max-content max-content max-content/)
+  assert.match(rowRule, /column-gap:50px/)
+  for (const cls of ['hsp-activity-time', 'hsp-activity-event', 'hsp-activity-duration']) {
+    const at = SOURCE.indexOf('.' + cls + '{')
+    assert.ok(at >= 0, '缺少 ' + cls + ' 样式')
+    const rule = SOURCE.slice(at, SOURCE.indexOf('}', at) + 1)
+    assert.match(rule, /text-align:left/, cls + ' 应左对齐')
+    assert.ok(rule.indexOf('min-width') < 0, cls + ' 不应再用 min-width')
+  }
+  // 顺序：时间戳 → 活动名（内含 bank 标签）→ 时长，保证每行恰好三列。
+  const rowBody = SOURCE.slice(SOURCE.indexOf("className: 'hsp-activity'"), SOURCE.indexOf("className: 'hsp-activity'") + 900)
+  const t0 = rowBody.indexOf("'hsp-activity-time'")
+  const t1 = rowBody.indexOf("'hsp-activity-event'")
+  const t2 = rowBody.indexOf("'hsp-activity-duration'")
+  assert.ok(t0 >= 0 && t0 < t1 && t1 < t2, '活动行顺序应为 时间戳 → 活动名 → 时长')
+  const chipAt = rowBody.indexOf("'hsp-chip'")
+  assert.ok(chipAt > t1 && chipAt < t2, 'bank 标签应嵌在活动名单元格内，不单独占一列')
+  console.log('ok 5 合并卡片、无总标题、三列左对齐且列间距 50px')
 }
 
 console.log('全部通过')
