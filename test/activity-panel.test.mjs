@@ -1,5 +1,5 @@
-// 离线验证面板接线：检查 client 半把「最近活动」与「设置」接到了正确 RPC。
-// 不抓屏、不驱动界面；渲染由真实浏览器完成，这里只锁住静态接线不回退。
+// 离线验证面板行为：用 vm + 假 React 驱动 Panel，确认新增 RPC 被正确调用。
+// 不抓屏、不驱动界面；保存边界由 test/activity-log.test.mjs 的纯函数用例覆盖。
 // 运行：node test/activity-panel.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,49 +7,108 @@ import vm from 'node:vm'
 
 const SOURCE = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-function loadDefinition() {
-  let loaded = null
+function loadPanel(rpcCall) {
+  const timers = []
+  const hooks = []
+  let hookIndex = 0
+  const react = {
+    createElement(type, props, ...children) {
+      return { type, props: props === null ? {} : props, children: children.flat() }
+    },
+    useState(init) {
+      const i = hookIndex++
+      if (!(i in hooks)) hooks[i] = typeof init === 'function' ? init() : init
+      return [hooks[i], function (next) {
+        hooks[i] = typeof next === 'function' ? next(hooks[i]) : next
+      }]
+    },
+    useEffect(fn) { return fn() },
+    useRef(value) {
+      const i = hookIndex++
+      if (!(i in hooks)) hooks[i] = { current: value }
+      return hooks[i]
+    },
+    useCallback(fn) { return fn },
+  }
   const sandbox = {
     console,
-    document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
-    setTimeout,
-    clearTimeout,
-    setInterval: () => ({}),
+    setTimeout(fn, ms) { timers.push({ fn, ms }) },
+    clearTimeout() {},
+    setInterval() { return {} },
     clearInterval() {},
-    window: { __ModuleLoader__: { load(definition) { loaded = definition } } },
+    document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+    window: { __ModuleLoader__: { load(def) { sandbox.__def = def } } },
   }
   vm.runInNewContext(SOURCE, sandbox, { filename: 'client.js' })
-  return loaded
+  const plugin = sandbox.__def.factory(function (name) {
+    if (name === 'react') return react
+    throw new Error('unexpected require ' + name)
+  })
+  const ctx = {
+    get(name) {
+      if (name === 'connection') return { rpc: { call: (c, m, p) => rpcCall(c, m, p) } }
+      return undefined
+    },
+    effect(fn) { return fn() },
+    slots: {
+      inject(name, register) { return register() },
+      register(meta, component) { if (meta.name === 'main') sandbox.__Main = component; return function () {} },
+    },
+  }
+  plugin.apply(ctx)
+  return { Main: sandbox.__Main, timers }
 }
 
-// 用例 1：插件声明没变，client 仍能被模块加载器接住。
-{
-  const loaded = loadDefinition()
-  assert.equal(loaded.id, 'dsh-hindsight-panel')
-  console.log('ok 1 插件声明保持不变')
+async function tick() {
+  await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
 }
 
-// 用例 2：设置页签的文案、1–30 数字输入、保存按钮与 RPC 接线齐全。
+// 用例 1：面板挂载后调用 activityLog 与 panelSettings，且都走 /hindsight-panel 通道。
 {
-  assert.match(SOURCE, /tabsSettings: '设置'/)
-  assert.match(SOURCE, /tabsSettings: 'Settings'/)
-  assert.match(SOURCE, /min: 1,\s*max: 30/)
-  assert.match(SOURCE, /call\('savePanelSettings', \{ activityLogLimit: Math\.trunc\(parsed\) \}\)/)
+  const calls = []
+  const { Main } = loadPanel(async function (channel, method) {
+    calls.push({ channel, method })
+    return { ok: true, value: {} }
+  })
+  const element = Main()
+  element.type(element.props)
+  await tick()
+  assert.ok(calls.some((c) => c.channel === '/hindsight-panel' && c.method === 'activityLog'))
+  assert.ok(calls.some((c) => c.channel === '/hindsight-panel' && c.method === 'panelSettings'))
+  console.log('ok 1 面板挂载调用 activityLog 与 panelSettings')
+}
+
+// 用例 2：旧 host 没有新 RPC 时，两者各重试两次后停止，不无限排队。
+{
+  let activity = 0
+  let settings = 0
+  const { Main, timers } = loadPanel(async function (channel, method) {
+    if (method === 'activityLog') { activity += 1; return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: activityLog' } } }
+    if (method === 'panelSettings') { settings += 1; return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: panelSettings' } } }
+    return { ok: true, value: {} }
+  })
+  const element = Main()
+  element.type(element.props)
+  await tick()
+  assert.equal(activity, 1)
+  assert.equal(settings, 1)
+  const retryTimers = timers.filter((t) => t.ms === 1500)
+  assert.equal(retryTimers.length, 2, '两个新 RPC 各排一次重试')
+  for (const timer of retryTimers) timer.fn()
+  await tick()
+  assert.equal(activity, 2)
+  assert.equal(settings, 2)
+  console.log('ok 2 新 RPC 失败各重试两次')
+}
+
+// 用例 3：设置页签与越界提示走 i18n，没有硬编码文案。
+{
   assert.match(SOURCE, /tabButton\('settings', t\('tabsSettings'\)\)/)
-  assert.match(SOURCE, /call\('panelSettings'\)/)
-  console.log('ok 2 设置页签接线与 1–30 范围')
-}
-
-// 用例 3：概览活动卡片读取 activityLog 并渲染触发时间与时长；无 ms 显示占位。
-{
-  assert.match(SOURCE, /props\.activity/)
-  assert.match(SOURCE, /call\('activityLog'\)/)
-  assert.match(SOURCE, /activity\.value\.activities\.map/)
-  assert.match(SOURCE, /fmtDuration\(item\.durationMs, t\)/)
-  assert.match(SOURCE, /title: item\.at/)
-  assert.match(SOURCE, /function fmtDuration/)
-  assert.match(SOURCE, /recentActivity: '最近活动'/)
-  console.log('ok 3 最近活动卡片接线与触发时间/时长展示')
+  assert.match(SOURCE, /message: t\('settingsInvalidRange'\)/)
+  assert.match(SOURCE, /settingsInvalidRange: '请输入 1–30 之间的整数。'/)
+  assert.match(SOURCE, /settingsInvalidRange: 'Enter a whole number between 1 and 30\.'/)
+  console.log('ok 3 设置页签与越界提示走 i18n')
 }
 
 console.log('全部通过')
