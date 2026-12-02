@@ -1,4 +1,4 @@
-// 离线验证引用率卡片的「旧 host 半」自愈：首次 creditUsage 报未注册时自动重试，
+// 离线验证引用率卡片的「旧 host 侧」自愈：首次 creditUsage 报未注册时自动重试，
 // 不需要用户手动刷新整页。用 vm + 假 React 驱动 Panel 的 loader，无浏览器、无网络。
 // 运行：node test/credit-retry.test.mjs
 import assert from 'node:assert/strict'
@@ -64,7 +64,7 @@ async function tick() {
   await new Promise((r) => setImmediate(r))
 }
 
-// 用例 1：前两次 creditUsage 报「未知的 RPC 端点」（旧 host 半），第三次成功 -> 卡片拿到数据。
+// 用例 1：前两次 creditUsage 报「未知的 RPC 端点」（旧 host 侧），第三次成功 -> 卡片拿到数据。
 {
   let attempts = 0
   const { Main, timers } = loadPanel(async function (channel, method) {
@@ -86,7 +86,7 @@ async function tick() {
   timers[1].fn()
   await tick()
   assert.equal(attempts, 3)
-  console.log('ok 1 旧 host 半重试两次后自愈')
+  console.log('ok 1 旧 host 侧重试两次后自愈')
 }
 
 // 用例 2：始终失败 -> 第三次后停止重试，错误只上报一次，不无限排队。

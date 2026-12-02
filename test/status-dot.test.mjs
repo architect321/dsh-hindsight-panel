@@ -174,7 +174,7 @@ function dotOf(element) {
   console.log('ok 3 数据库断开 -> 红点')
 }
 
-// 用例 4：旧 host 半没有 probe -> 灰点（未知，不误报红）
+// 用例 4：旧 host 侧没有 probe -> 灰点（未知，不误报红）
 {
   const { registered } = loadClient(async function () {
     return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: probe' } }
@@ -185,7 +185,7 @@ function dotOf(element) {
   const dot = dotOf(icon({ size: 18, active: false }))
   assert.match(dot.props.style.background, /label-tertiary/)
   assert.match(dot.props.title, /记忆库状态未知/)
-  console.log('ok 4 旧 host 半 -> 灰点')
+  console.log('ok 4 旧 host 侧 -> 灰点')
 }
 
 // 用例 5：图标尺寸不变，且 RPC 抛错时变红
@@ -232,7 +232,7 @@ function dotOf(element) {
   const row = registered.find(function (entry) { return entry.meta.name === 'sidebar.panellist' })
   assert.ok(row, 'sidebar.panellist 未注册')
   assert.equal(row.meta.label, 'Hindsight 记忆洞察')
-  assert.ok(SOURCE.indexOf("title: 'Hindsight 记忆洞察'") >= 0, 'client 半的中文标题未改名')
+  assert.ok(SOURCE.indexOf("title: 'Hindsight 记忆洞察'") >= 0, 'client 侧的中文标题未改名')
   // 概览页的「五张固定页面」卡片已删除：标题键、跳转键与交给概览页的页面状态都不应留下。
   for (const gone of ["t('overviewPages')", "overviewPages:", 'onOpenPages', 'taxonomyReady']) {
     assert.equal(SOURCE.indexOf(gone), -1, '概览页仍在引用 ' + gone)
