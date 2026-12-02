@@ -139,18 +139,24 @@ async function tick() {
   console.log('ok 4 旧 host 错误转成可操作提示')
 }
 
-// 用例 5：记忆统计与最近活动在同一张卡片里，且只有一个合并标题。
+// 用例 5：记忆统计与最近活动在同一张卡片里，卡片不设总标题，活动时长紧跟活动名。
 {
-  assert.match(SOURCE, /statsAndActivity: '记忆统计与最近活动'/)
-  assert.match(SOURCE, /statsAndActivity: 'Memory stats & recent activity'/)
-  const mergedBlock = SOURCE.slice(SOURCE.indexOf("t('statsAndActivity')"), SOURCE.indexOf("t('creditUsage')"))
-  assert.match(mergedBlock, /t\('stats'\)/)
+  const mergedBlock = SOURCE.slice(SOURCE.indexOf("t('stats')"), SOURCE.indexOf("t('creditUsage')"))
   assert.match(mergedBlock, /t\('recentActivity'\)/)
   // 合并块里只有一个 h(Card, null, 起始：统计与活动不再各占一张卡。
   assert.equal((mergedBlock.match(/h\(Card, null,/g) || []).length, 1)
   // 活动标题全文件只出现一次：若在别处再插一张独立活动卡，这里会变成 2。
   assert.equal((SOURCE.match(/t\('recentActivity'\)/g) || []).length, 1)
-  console.log('ok 5 记忆统计与最近活动合并为一张卡片')
+  // 删除合并卡总标题：不再有 statsAndActivity 键或渲染。
+  assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
+  // 「记忆统计」与「最近活动」之间保留留白（marginTop 20）。
+  assert.match(SOURCE, /marginTop: 20 \} \}, t\('recentActivity'\)/)
+  // 消耗时长紧跟活动名：不再用 margin-left:auto 推到行尾。
+  const ruleStart = SOURCE.indexOf('.hsp-activity-duration{')
+  assert.ok(ruleStart >= 0, '缺少 hsp-activity-duration 样式')
+  const rule = SOURCE.slice(ruleStart, SOURCE.indexOf('}', ruleStart) + 1)
+  assert.ok(rule.indexOf('margin-left:auto') < 0, '时长不应再被推到最右侧')
+  console.log('ok 5 合并卡片、无总标题、时长紧跟活动名')
 }
 
 console.log('全部通过')
