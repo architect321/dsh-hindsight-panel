@@ -151,12 +151,26 @@ async function tick() {
   assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
   // 「记忆统计」与「最近活动」之间保留留白（marginTop 20）。
   assert.match(SOURCE, /marginTop: 20 \} \}, t\('recentActivity'\)/)
-  // 消耗时长紧跟活动名：不再用 margin-left:auto 推到行尾。
-  const ruleStart = SOURCE.indexOf('.hsp-activity-duration{')
-  assert.ok(ruleStart >= 0, '缺少 hsp-activity-duration 样式')
-  const rule = SOURCE.slice(ruleStart, SOURCE.indexOf('}', ruleStart) + 1)
-  assert.ok(rule.indexOf('margin-left:auto') < 0, '时长不应再被推到最右侧')
-  console.log('ok 5 合并卡片、无总标题、时长紧跟活动名')
+  // 消耗时长紧跟活动名：不再用 margin-left:auto 推到行尾，文字保持左对齐。
+  const durationStart = SOURCE.indexOf('.hsp-activity-duration{')
+  assert.ok(durationStart >= 0, '缺少 hsp-activity-duration 样式')
+  const durationRule = SOURCE.slice(durationStart, SOURCE.indexOf('}', durationStart) + 1)
+  assert.ok(durationRule.indexOf('margin-left:auto') < 0, '时长不应再被推到最右侧')
+  assert.ok(durationRule.indexOf('text-align:right') < 0, '时长应保持左对齐')
+  // 两个间距相等：都用同一个 flex gap（16px），时间戳不再用 min-width 撑大间距。
+  const rowStart = SOURCE.indexOf('.hsp-activity{')
+  assert.ok(rowStart >= 0, '缺少 hsp-activity 样式')
+  const rowRule = SOURCE.slice(rowStart, SOURCE.indexOf('}', rowStart) + 1)
+  assert.match(rowRule, /gap:16px/)
+  const timeStart = SOURCE.indexOf('.hsp-activity-time{')
+  assert.ok(timeStart >= 0, '缺少 hsp-activity-time 样式')
+  const timeRule = SOURCE.slice(timeStart, SOURCE.indexOf('}', timeStart) + 1)
+  assert.ok(timeRule.indexOf('min-width') < 0, '时间戳不应再用 min-width 撑大与活动名的间距')
+  // 顺序：时间戳、活动名、时长、bank 标签，保证名称→时长之间没有别的元素。
+  const rowBody = SOURCE.slice(SOURCE.indexOf('className: \'hsp-activity\''), SOURCE.indexOf('className: \'hsp-activity\'' ) + 900)
+  const order = [rowBody.indexOf("'hsp-activity-time'"), rowBody.indexOf("'hsp-activity-event'"), rowBody.indexOf("'hsp-activity-duration'"), rowBody.indexOf("'hsp-chip'")]
+  assert.ok(order[0] < order[1] && order[1] < order[2] && order[2] < order[3], '活动行顺序应为 时间戳 → 活动名 → 时长 → bank 标签')
+  console.log('ok 5 合并卡片、无总标题、两间距相等且时长紧跟活动名')
 }
 
 console.log('全部通过')
