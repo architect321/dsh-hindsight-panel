@@ -1,8 +1,8 @@
 <p align="center">
-  <img alt="Hindsight 记忆视图" src="docs/assets/logo.svg" width="200">
+  <img alt="Hindsight 记忆洞察" src="docs/assets/logo.svg" width="200">
 </p>
 
-<h1 align="center">Hindsight 记忆视图</h1>
+<h1 align="center">Hindsight 记忆洞察</h1>
 
 <p align="center">
   <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
@@ -10,7 +10,7 @@
   <img alt="Hindsight memory" src="https://img.shields.io/badge/Hindsight-memory-8B5CF6">
 </p>
 
-`dsh-hindsight-panel`：在左侧栏点「Hindsight 记忆」图标，主区打开整页，观测本机 `hindsight-coding-agents` 插件到底记住了什么、放在哪里，并处理需要人工决定的异步整理任务。只读——不改写、不删除任何记忆。
+`dsh-hindsight-panel`：在左侧栏点「Hindsight 记忆洞察」图标，主区打开整页，观测本机 `hindsight-coding-agents` 插件到底记住了什么、放在哪里，并处理需要人工决定的异步整理任务。只读——不改写、不删除任何记忆。
 
 ## 快速开始
 
@@ -28,20 +28,21 @@
 
 生效方式：client 半改动刷新页面（Ctrl+R）即可；host 半（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-侧栏状态标点有离线测试：`node test/status-dot.test.mjs`（装了 npm 的机器也可 `npm test`，两者是同一条命令；只用 node，不需要浏览器或额外依赖），覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs` 与 `node test/credit-retry.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这三条命令；只用 node，不需要浏览器或额外依赖）。前者覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停，以及插件名「Hindsight 记忆洞察」与概览页不再列固定页面；第二条覆盖引用率口径——只统计调用过检索工具的轮次、同一 turn 取最后一条、按 bank 细分、旧工具名与空数据；第三条覆盖 host 半滞后时引用率卡片的自愈——前两次 `creditUsage` 报未注册后重试，第三次成功即拿到数据，持续失败最多重试两次。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
 ### 侧栏入口
 
-- 与「诊断画布」（`dsh-sleuth-canvas`）同一套注册方式：`sidebar.panellist` 注册一行图标（id `hindsight-memory`，`order: 40`，label 取「Hindsight 记忆」），`main` 的 keyed 槽注册同一 id 的整页组件；选中侧栏这一行就渲染这一页，不再占用会话视图的页签。
+- 与「诊断画布」（`dsh-sleuth-canvas`）同一套注册方式：`sidebar.panellist` 注册一行图标（id `hindsight-memory`，`order: 40`，label 取「Hindsight 记忆洞察」），`main` 的 keyed 槽注册同一 id 的整页组件；选中侧栏这一行就渲染这一页，不再占用会话视图的页签。
 - **状态标点**：图标右上角有一个圆点，表示记忆库当前能不能用——绿 = `/health` 可达且返回 healthy、数据库可用；红 = 不可用（守护进程没起、请求超时、数据库断开等）；灰 = 还没拿到结果（刚打开 DSH 的第一次探测，或 host 半太旧、没有 `probe` 接口）。悬停图标会显示原因与延迟（如 `记忆库不可用 · fetch failed · ECONNREFUSED 127.0.0.1:9077`）。client 半每 30 秒调用一次 host 的 `probe`（只请求 `/health`，3 秒超时），页签重新可见时立刻补测；面板的概览加载成功与「自检并拉起」成功后也会把同一结论写进这个标点，所以恢复后不必等下一次轮询。标点只反映**服务**健康，不代表库里有内容——新建的空库检索为空是正常现象，不会因此变红。
 - 若侧栏里的入口不想看了：行内 unpin（「更多」菜单）只隐藏图标，页面注册不受影响；彻底移除要改 `lib/client.js` 里的这段注册。
 - client 半改动只需刷新页面（Ctrl+R）；host 半（`lib/index.js`）的改动仍需重启 DSH 或在「插件」里关闭再打开本插件。
 
 ## 页签
 
-- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）、事实与观察统计、五张固定页面的生成状态与中文用途摘要、数据库位置；顶部有「自检并拉起」按钮。「记忆统计」里的「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
+- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）、事实与观察统计、引用率、数据库位置；顶部有「自检并拉起」按钮。「记忆统计」里的「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
+  - **引用率**：在调用过检索工具（`hindsight_search_pages` / `hindsight_list_pages` / `hindsight_read_page` / `hindsight_reflect`，以及改名前的 `*_knowledge_pages` 旧名）的轮次里，回复明确引用 hindsight（"From Hindsight memory"）的比例。口径与 `hindsight-coding-agents stats` 的 credit rate 一致：保存类工具（`ingest_document` / `capture_initiative`）与空调用不算分母；同一 `(harness, session, turn)` 在 `usage.jsonl` 与轮转文件里只取最后一条。卡片先给「全部合计」的引用率与 `引用轮次 / 检索轮次`，再按 bank 列出「按 bank 指标」。数据源是本机 `~/.hindsight/coding-agents-logs/usage.jsonl`（可用 `HINDSIGHT_USAGE_FILE` 改路径），缺失或解析失败时显示空态，不影响面板其余部分。host 半在 DSH 启动时加载；若打开面板时 host 还没有 `creditUsage` 接口（插件刚更新、DSH 未重启），卡片会在 1.5 秒后自动重试两次——插件在「插件」里关开一次后卡片即可自愈，无需刷新整页。
 - **页面**：`Component map`、`Core concepts`、`Conventions and patterns`、`Key decisions and rationale`、`Initiatives and enhancements` 五张固定页面；每张卡片带一段**中文摘要**（见下），展开可读正文与生成问句；另列自定义页面与举措页面。
 - **记忆**：按类型（observation / world / experience）与关键字分页浏览事实，显示写入时间、标签与状态。
 - **文档**：每次会话回写的 transcript 文档，含字符数、抽取出的记忆单元数、来源 harness；可继续加载。
@@ -121,6 +122,7 @@
 - 中文摘要：本机 DSH 默认模型（`ctx.llm`），只发送当前页面的名称、标签和正文，不发送其他记忆。
 - 自检/拉起：`~/.hindsight/profiles/<daemonProfile>.{env,pid,log}`、`~/.hindsight/profiles/<daemonProfile>.panel-start.log`、`~/.hindsight/coding-agents-logs/plugin.log`（启动器的 `[hindsight:daemon.start]` 行）；只 spawn 本机插件自带的 `daemon-start.js`，不访问外部服务。
 - 整理日志：`~/.hindsight/profiles/<daemonProfile>.panel-operations.log`（本插件写的 JSONL：打开「整理」页时写入的自动跳过任务，以及用户操作审计），同目录也是「存储」页里的「整理操作日志」条目。
+- 引用率：`~/.hindsight/coding-agents-logs/usage.jsonl`（及轮转的 `usage.jsonl.1`，可用 `HINDSIGHT_USAGE_FILE` 改路径）；host 的 `creditUsage` RPC 只读取这两个 JSONL 文件，不访问网络，也不写任何记忆。
 - 存储：`~/.hindsight/coding-agents-logs/`、`~/.pg0/instances/hindsight-embed-<daemonProfile>/`（C 盘目录联接会显示实际位置）。
 
 ## 隐私与免责
@@ -145,7 +147,7 @@
 
 ## English
 
-A full page opened from the left sidebar ("Hindsight memory", registered the same way as 诊断画布: one id in `sidebar.panellist` and the layout's keyed `main` slot) for the `hindsight-coding-agents` plugin: bank and runtime status, the five fixed memory pages with their source questions, paged memory facts, session documents, the on-disk locations (config, logs, embedded PostgreSQL instance, and the operations log), and an **Operations** view for the async task queue. The sidebar icon carries a **status dot**: green when `/health` is healthy and the database is usable, red when the daemon is unreachable, times out, or reports an unusable database, and neutral grey until the first probe answers (or when the host half predates the `probe` RPC). It polls the host's `/health`-only `probe` RPC every 30 s, probes immediately when the tab becomes visible again, and also takes the verdict from the panel's own overview load and a successful self-check/start, so a recovery flips it without waiting for the next poll; it reflects service health, not bank contents — an empty bank is healthy. Each page card carries a Chinese summary generated by the profile's default model from the page body (cached per page version, with a retry action and a static purpose summary for pages that have not been generated yet); the original Markdown body stays available below it.
+A full page opened from the left sidebar ("Hindsight memory insights", registered the same way as 诊断画布: one id in `sidebar.panellist` and the layout's keyed `main` slot) for the `hindsight-coding-agents` plugin: bank and runtime status, the five fixed memory pages with their source questions, paged memory facts, session documents, the on-disk locations (config, logs, embedded PostgreSQL instance, and the operations log), and an **Operations** view for the async task queue. The sidebar icon carries a **status dot**: green when `/health` is healthy and the database is usable, red when the daemon is unreachable, times out, or reports an unusable database, and neutral grey until the first probe answers (or when the host half predates the `probe` RPC). It polls the host's `/health`-only `probe` RPC every 30 s, probes immediately when the tab becomes visible again, and also takes the verdict from the panel's own overview load and a successful self-check/start, so a recovery flips it without waiting for the next poll; it reflects service health, not bank contents — an empty bank is healthy. Each page card carries a Chinese summary generated by the profile's default model from the page body (cached per page version, with a retry action and a static purpose summary for pages that have not been generated yet); the original Markdown body stays available below it.
 
 The Operations view lists only tasks that need a human decision — failed tasks with no later task on the same target (retry or delete the record), failed tasks whose completed-history window could not prove they were superseded (delete only), and tasks stuck in processing or queueing (cancel) — and can retry, cancel or delete those records in the local Hindsight service. Tasks that need no action (queued, deferred, running with a fresh heartbeat, or superseded by a later success) are appended as JSONL rows to `~/.hindsight/profiles/<daemonProfile>.panel-operations.log` when the view loads and are not shown; the same file is listed on the Storage tab. When nothing needs action the page reconciles the queue counts with the empty state ("the N queued or failed task(s) will finish on their own, or were already superseded"), so a pending count never sits beside a bare "nothing here". Memory stats and this view use the same de-duplicated operation counts (`exclude_parents=true`), so the overview and this page always agree; the raw `/stats` counters are used only when the operations endpoint is unavailable.
 

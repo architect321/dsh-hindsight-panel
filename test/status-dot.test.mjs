@@ -224,4 +224,25 @@ function dotOf(element) {
   console.log('ok 6 卸载后停止轮询与可见性监听')
 }
 
+// 用例 7：侧栏入口与整页标题改为「Hindsight 记忆洞察」，概览不再重复列固定页面
+{
+  const { registered } = loadClient(async function () {
+    return { ok: true, value: { reachable: true, status: 'healthy', database: 'connected', latencyMs: 1 } }
+  })
+  const row = registered.find(function (entry) { return entry.meta.name === 'sidebar.panellist' })
+  assert.ok(row, 'sidebar.panellist 未注册')
+  assert.equal(row.meta.label, 'Hindsight 记忆洞察')
+  assert.ok(SOURCE.indexOf("title: 'Hindsight 记忆洞察'") >= 0, 'client 半的中文标题未改名')
+  // 概览页的「五张固定页面」卡片已删除：标题键、跳转键与交给概览页的页面状态都不应留下。
+  for (const gone of ["t('overviewPages')", "overviewPages:", 'onOpenPages', 'taxonomyReady']) {
+    assert.equal(SOURCE.indexOf(gone), -1, '概览页仍在引用 ' + gone)
+  }
+  const zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+  const en = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'))
+  assert.equal(zh.meta.title, 'Hindsight 记忆洞察')
+  assert.match(zh.meta.description, /「Hindsight 记忆洞察」/)
+  assert.equal(en.meta.title, 'Hindsight memory insights')
+  console.log('ok 7 插件改名为「Hindsight 记忆洞察」，概览页不再列固定页面')
+}
+
 console.log('全部通过')

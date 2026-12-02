@@ -1,5 +1,5 @@
-# Hindsight 记忆视图面板：观测插件记录了哪些记忆、页面与文档，以及它们落在哪个目录。
-# client 半在左侧栏注册「Hindsight 记忆」入口（sidebar.panellist + main 整页，同 dsh-sleuth-canvas 的诊断画布）；
+# Hindsight 记忆洞察面板：观测插件记录了哪些记忆、页面与文档，以及它们落在哪个目录。
+# client 半在左侧栏注册「Hindsight 记忆洞察」入口（sidebar.panellist + main 整页，同 dsh-sleuth-canvas 的诊断画布）；
 # host 半提供 RPC：
 #   读取 ~/.hindsight/coding-agent.json（可用 HINDSIGHT_CONFIG 覆盖）、本地 daemon API 与 pg0 数据目录；
 #   「整理」页的任务操作会调用 daemon 的 operations 接口（重试 / 取消 / 删除任务记录），
