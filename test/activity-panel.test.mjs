@@ -158,6 +158,10 @@ async function tick() {
   assert.match(rowRule, /display:grid/)
   assert.match(rowRule, /grid-template-columns:max-content max-content max-content/)
   assert.match(rowRule, /column-gap:50px/)
+  // 共享网格：容器 class 存在，且用 @supports 切到 subgrid，行跨满三列参与同一组轨道。
+  assert.match(SOURCE, /className: 'hsp-activity-list'/)
+  assert.match(SOURCE, /@supports \(grid-template-columns: subgrid\)/)
+  assert.match(SOURCE, /grid-column:1 \/ -1;grid-template-columns:subgrid/)
   for (const cls of ['hsp-activity-time', 'hsp-activity-event', 'hsp-activity-duration']) {
     const at = SOURCE.indexOf('.' + cls + '{')
     assert.ok(at >= 0, '缺少 ' + cls + ' 样式')
