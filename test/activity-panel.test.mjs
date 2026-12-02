@@ -126,12 +126,16 @@ async function tick() {
   vm.runInNewContext(fnSource + '\nthis.rpcErrorMessage = rpcErrorMessage', sandbox)
   const hint = sandbox.rpcErrorMessage({ message: '未知的 RPC 端点: activityLog' }, sandbox.t)
   assert.equal(hint, 'rpcStaleHost')
-  const enHint = sandbox.rpcErrorMessage({ message: 'not-found' }, sandbox.t)
-  assert.equal(enHint, 'rpcStaleHost')
+  // 「not-found」这类真实错误不能被当成旧 host：保留原串便于诊断。
+  const realNotFound = sandbox.rpcErrorMessage({ message: 'bank not-found' }, sandbox.t)
+  assert.equal(realNotFound, 'bank not-found')
   const real = sandbox.rpcErrorMessage({ message: 'connection closed' }, sandbox.t)
   assert.equal(real, 'connection closed')
-  // 三处 catch 都改用该辅助函数，避免某张卡片仍暴露原始错误串。
+  // 四条错误路径都改用该辅助函数，避免某张卡片仍暴露原始错误串。
   assert.equal((SOURCE.match(/error: rpcErrorMessage\(error, t\)|message: t\('settingsSaveFailed'\) \+ rpcErrorMessage\(error, t\)/g) || []).length, 4)
+  // 活动错误态只渲染 activity.error，不再拼任何前缀或原始端点串。
+  assert.match(SOURCE, /h\('div', \{ className: 'hsp-error' \}, activity\.error\)/)
+  assert.ok(SOURCE.indexOf('activityLoadFailed') < 0)
   console.log('ok 4 旧 host 错误转成可操作提示')
 }
 
@@ -144,6 +148,8 @@ async function tick() {
   assert.match(mergedBlock, /t\('recentActivity'\)/)
   // 合并块里只有一个 h(Card, null, 起始：统计与活动不再各占一张卡。
   assert.equal((mergedBlock.match(/h\(Card, null,/g) || []).length, 1)
+  // 活动标题全文件只出现一次：若在别处再插一张独立活动卡，这里会变成 2。
+  assert.equal((SOURCE.match(/t\('recentActivity'\)/g) || []).length, 1)
   console.log('ok 5 记忆统计与最近活动合并为一张卡片')
 }
 
