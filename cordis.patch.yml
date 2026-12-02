@@ -1,9 +1,13 @@
 # Hindsight 记忆洞察面板：观测插件记录了哪些记忆、页面与文档，以及它们落在哪个目录。
-# client 半在左侧栏注册「Hindsight 记忆洞察」入口（sidebar.panellist + main 整页，同 dsh-sleuth-canvas 的诊断画布）；
-# host 半提供 RPC：
+# client 侧在左侧栏注册「Hindsight 记忆洞察」入口（sidebar.panellist + main 整页，同 dsh-sleuth-canvas 的诊断画布）；
+# host 侧提供 RPC：
 #   读取 ~/.hindsight/coding-agent.json（可用 HINDSIGHT_CONFIG 覆盖）、本地 daemon API 与 pg0 数据目录；
 #   「整理」页的任务操作会调用 daemon 的 operations 接口（重试 / 取消 / 删除任务记录），
-#   无需用户处理的异步任务写入 ~/.hindsight/profiles/<daemonProfile>.panel-operations.log。
+#   无需用户处理的异步任务写入 ~/.hindsight/profiles/<daemonProfile>.panel-operations.log；
+#   概览「记忆统计」与「最近活动」合并卡片（无总标题）的下半部从 diag.jsonl 读取活动事件
+#   （类型 / 触发时间 / 消耗时长），「设置」页把显示次数（1–30，默认 15）写回配置文件的
+#   panel.activityLogLimit；旧 host 缺读取接口时 client 重试两次后提示重启 DSH 或关开插件，
+#   保存失败则直接给同样的提示（不重试）。
 # 页面卡片的中文摘要默认走 agentDefaultModel；需要固定路由时给本行加：
 #   config:
 #     provider: <your-provider>
