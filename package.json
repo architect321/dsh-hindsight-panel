@@ -1,11 +1,11 @@
 {
   "name": "dsh-hindsight-panel",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "private": true,
   "description": "Read-only viewer for Hindsight coding-agent memory, opened from the left sidebar as a full page: model-generated Chinese summaries, a self-check/start action, and an actionable view of queued/failed async operations",
   "scripts": {
-    "test": "node test/status-dot.test.mjs"
+    "test": "node test/status-dot.test.mjs && node test/credit-usage.test.mjs"
   },
   "type": "module",
   "main": "./lib/index.js",

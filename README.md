@@ -28,7 +28,7 @@
 
 生效方式：client 半改动刷新页面（Ctrl+R）即可；host 半（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-侧栏状态标点有离线测试：`node test/status-dot.test.mjs`（装了 npm 的机器也可 `npm test`，两者是同一条命令；只用 node，不需要浏览器或额外依赖），覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停，以及插件名「Hindsight 记忆洞察」与概览页不再列固定页面。
+离线测试：`node test/status-dot.test.mjs` 与 `node test/credit-usage.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这两条命令；只用 node，不需要浏览器或额外依赖）。前者覆盖绿/红/灰三态、首次探测前不误报红、悬停文案落在图标上、轮询启停，以及插件名「Hindsight 记忆洞察」与概览页不再列固定页面；后者覆盖引用率口径——只统计调用过检索工具的轮次、同一 turn 取最后一条、按 bank 细分、旧工具名与空数据。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -41,7 +41,8 @@
 
 ## 页签
 
-- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）、事实与观察统计、数据库位置；顶部有「自检并拉起」按钮。「记忆统计」里的「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
+- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）、事实与观察统计、引用率、数据库位置；顶部有「自检并拉起」按钮。「记忆统计」里的「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
+  - **引用率**：在调用过检索工具（`hindsight_search_pages` / `hindsight_list_pages` / `hindsight_read_page` / `hindsight_reflect`，以及改名前的 `*_knowledge_pages` 旧名）的轮次里，回复明确引用 hindsight（"From Hindsight memory"）的比例。口径与 `hindsight-coding-agents stats` 的 credit rate 一致：保存类工具（`ingest_document` / `capture_initiative`）与空调用不算分母；同一 `(harness, session, turn)` 在 `usage.jsonl` 与轮转文件里只取最后一条。卡片先给「全部合计」的引用率与 `引用轮次 / 检索轮次`，再按 bank 列出「按 bank 指标」。数据源是本机 `~/.hindsight/coding-agents-logs/usage.jsonl`（可用 `HINDSIGHT_USAGE_FILE` 改路径），缺失或解析失败时显示空态，不影响面板其余部分。
 - **页面**：`Component map`、`Core concepts`、`Conventions and patterns`、`Key decisions and rationale`、`Initiatives and enhancements` 五张固定页面；每张卡片带一段**中文摘要**（见下），展开可读正文与生成问句；另列自定义页面与举措页面。
 - **记忆**：按类型（observation / world / experience）与关键字分页浏览事实，显示写入时间、标签与状态。
 - **文档**：每次会话回写的 transcript 文档，含字符数、抽取出的记忆单元数、来源 harness；可继续加载。
@@ -121,6 +122,7 @@
 - 中文摘要：本机 DSH 默认模型（`ctx.llm`），只发送当前页面的名称、标签和正文，不发送其他记忆。
 - 自检/拉起：`~/.hindsight/profiles/<daemonProfile>.{env,pid,log}`、`~/.hindsight/profiles/<daemonProfile>.panel-start.log`、`~/.hindsight/coding-agents-logs/plugin.log`（启动器的 `[hindsight:daemon.start]` 行）；只 spawn 本机插件自带的 `daemon-start.js`，不访问外部服务。
 - 整理日志：`~/.hindsight/profiles/<daemonProfile>.panel-operations.log`（本插件写的 JSONL：打开「整理」页时写入的自动跳过任务，以及用户操作审计），同目录也是「存储」页里的「整理操作日志」条目。
+- 引用率：`~/.hindsight/coding-agents-logs/usage.jsonl`（及轮转的 `usage.jsonl.1`，可用 `HINDSIGHT_USAGE_FILE` 改路径）；host 的 `creditUsage` RPC 只读取这两个 JSONL 文件，不访问网络，也不写任何记忆。
 - 存储：`~/.hindsight/coding-agents-logs/`、`~/.pg0/instances/hindsight-embed-<daemonProfile>/`（C 盘目录联接会显示实际位置）。
 
 ## 隐私与免责
