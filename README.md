@@ -28,7 +28,7 @@
 
 生效方式：client 侧改动刷新页面（Ctrl+R）即可；host 侧（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/activity-log.test.mjs` 与 `node test/activity-panel.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这五条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第五条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs` 与 `node test/activity-panel.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这六条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性与卡片渲染；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -42,7 +42,7 @@
 ## 页签
 
 - **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）与引用率（两卡并排，引用率在运行形态右侧，窄屏自动变为一列）、「记忆统计」与「最近活动」合并卡片（不设总标题）、数据库位置；顶部有「自检并拉起」按钮。合并卡片上半部是事实与观察统计，下半部是最近活动。「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
-  - **引用率**：在调用过检索工具（`hindsight_search_pages` / `hindsight_list_pages` / `hindsight_read_page` / `hindsight_reflect`，以及改名前的 `*_knowledge_pages` 旧名）的轮次里，回复明确引用 hindsight（"From Hindsight memory"）的比例。口径与 `hindsight-coding-agents stats` 的 credit rate 一致：保存类工具（`ingest_document` / `capture_initiative`）与空调用不算分母；同一 `(harness, session, turn)` 在 `usage.jsonl` 与轮转文件里只取最后一条。卡片先给「全部合计」的引用率与 `引用轮次 / 检索轮次`，再按 bank 列出「按 bank 指标」。数据源是本机 `~/.hindsight/coding-agents-logs/usage.jsonl`（可用 `HINDSIGHT_USAGE_FILE` 改路径），缺失或解析失败时显示空态，不影响面板其余部分。host 侧在 DSH 启动时加载；若打开面板时 host 还没有 `creditUsage` 接口（插件刚更新、DSH 未重启），卡片会在 1.5 秒后自动重试两次——插件在「插件」里关开一次后卡片即可自愈，无需刷新整页。
+  - **引用率**：在调用过检索工具（`hindsight_search_pages` / `hindsight_list_pages` / `hindsight_read_page` / `hindsight_reflect`，以及改名前的 `*_knowledge_pages` 旧名）的轮次里，回复明确引用 hindsight（"From Hindsight memory"）的比例。口径与 `hindsight-coding-agents stats` 的 credit rate 一致：保存类工具（`ingest_document` / `capture_initiative`）与空调用不算分母；同一 `(harness, session, turn)` 在 `usage.jsonl` 与轮转文件里只取最后一条。卡片先给「全部合计」的引用率与 `引用轮次 / 检索轮次`，再按 bank 列出「按 bank 指标」。数据源是本机 `~/.hindsight/coding-agents-logs/usage.jsonl`（可用 `HINDSIGHT_USAGE_FILE` 改路径），缺失或解析失败时显示空态，不影响面板其余部分。host 侧在 DSH 启动时加载；若打开面板时 host 还没有 `creditUsage` 接口（插件刚更新、DSH 未重启），卡片会在 1.5 秒后自动重试两次——插件在「插件」里关开一次后卡片即可自愈，无需刷新整页。「按 bank 指标」每行还附带该 bank 的本地存储与 token：存储由 host 通过 pg0 自带的 `psql` 只读查询嵌入式 PostgreSQL，按 `pg_column_size` 汇总该 bank 的数据量（白名单内带 `bank_id` 的表，外加两张关联表；不含索引与公共附件文件表）；token 取 `llm_requests` 表的 `total_tokens` 累计——Hindsight 会按保留期清理这张表，卡片底部会标出保留期。只在 daemon 模式下可用；远程 API 模式、旧 host 或本地数据库不可用时两列不显示，只给一条原因说明。数据库里有、但没有检索轮次的 bank 也会出现在「按 bank 指标」里，只显示这两列。
   - **最近活动**（与「记忆统计」同卡片，位于其下半部）：按触发时间倒序列出 Hindsight 插件最近的活动，每条显示活动类型（如 `retain_ok`、`reflect_failed`、`inject_unchanged`、`pages_ok`、`session_start`）、触发时间、消耗时长与所属 bank 名称。bank 列按以下顺序取值：事件自带的 `bank` 字段 → `usage.jsonl` 里同一 `session` 的 `bank` → 5 秒内相邻事件唯一指向的 bank；都没有时显示「—」。没有 `ms` 字段的事件时长显示「—」。四列左对齐、列间距 50px，并用共享网格让各列跨行对齐。活动跨所有 bank 合并，不受顶部 bank 下拉影响。数据源是本机 `~/.hindsight/coding-agents-logs/diag.jsonl`（及轮转 `.1`，可用 `HINDSIGHT_DIAG_FILE` 改路径），显示条数默认 15、可在「设置」页改为 1–30。若 host 侧尚未加载 `activityLog` 等新接口，重试两次后显示「请重启 DSH 或在『插件』里关闭再打开本插件」的可操作提示，不再显示原始错误串。
 - **设置**：调整「概览 → 最近活动」中活动列表的显示次数（1–30，默认 15）。点「保存设置」后写入配置文件 `panel.activityLogLimit`，概览随即按新次数重新读取；旧版 host 还没有 `panelSettings` / `savePanelSettings` 接口时：读取设置会像其他新 RPC 一样重试两次，保存失败则直接给出与「最近活动」一致的重启提示（保存路径不重试，避免重复写入）。该设置只影响本面板展示，不改动任何记忆内容。
 - **页面**：`Component map`、`Core concepts`、`Conventions and patterns`、`Key decisions and rationale`、`Initiatives and enhancements` 五张固定页面；每张卡片带一段**中文摘要**（见下），展开可读正文与生成问句；另列自定义页面与举措页面。
@@ -125,12 +125,14 @@
 - 自检/拉起：`~/.hindsight/profiles/<daemonProfile>.{env,pid,log}`、`~/.hindsight/profiles/<daemonProfile>.panel-start.log`、`~/.hindsight/coding-agents-logs/plugin.log`（启动器的 `[hindsight:daemon.start]` 行）；只 spawn 本机插件自带的 `daemon-start.js`，不访问外部服务。
 - 整理日志：`~/.hindsight/profiles/<daemonProfile>.panel-operations.log`（本插件写的 JSONL：打开「整理」页时写入的自动跳过任务，以及用户操作审计），同目录也是「存储」页里的「整理操作日志」条目。
 - 引用率：`~/.hindsight/coding-agents-logs/usage.jsonl`（及轮转的 `usage.jsonl.1`，可用 `HINDSIGHT_USAGE_FILE` 改路径）；host 的 `creditUsage` RPC 只读取这两个 JSONL 文件，不访问网络，也不写任何记忆。
+- 按 bank 的存储与 token：host 的 `bankUsage` RPC 用 pg0 自带的 `psql` 只发只读 `SELECT`，按 `pg_column_size` 汇总嵌入式 PostgreSQL 中每个 bank 的数据量（白名单内带 `bank_id` 的表，外加两张通过归属对象计入的关联表 `unit_entities` / `entity_cooccurrences`；不含索引与公共的 `file_storage`），并从 `llm_requests` 取 `total_tokens` 累计；保留期另读一次 `GET /v1/default/banks/{bank}/llm-requests/stats`。数据库凭据只从 `~/.pg0/instances/hindsight-embed-<daemonProfile>/instance.json` 读进本机进程、在每次查询时使用；查询结果缓存 60 秒（失败结果缓存 30 秒）。只在 `serverMode` 为 `daemon` 时读取，远程 API 模式直接返回不可用。
 - 最近活动：`~/.hindsight/coding-agents-logs/diag.jsonl`（及轮转的 `diag.jsonl.1`，可用 `HINDSIGHT_DIAG_FILE` 改路径）；host 的 `activityLog` RPC 读取 JSONL 并按时间倒序取最近 N 条，不访问网络、不写记忆。`panelSettings` 读、`savePanelSettings` 写配置文件的 `panel.activityLogLimit`（唯一的配置写操作）。
 - 存储：`~/.hindsight/coding-agents-logs/`、`~/.pg0/instances/hindsight-embed-<daemonProfile>/`（C 盘目录联接会显示实际位置）。
 
 ## 隐私与免责
 
 - **只读记忆**：不新增、不改写、不删除任何记忆、页面或文档；对记忆库唯一的写请求是「整理」页的重试 / 取消 / 删除终态任务记录。唯一的本机文件写入是「设置」页把面板显示次数写进 `~/.hindsight/coding-agent.json` 的 `panel.activityLogLimit`，不触碰编码代理插件的其他配置字段。
+- **本地数据库只读**：按 bank 的存储与 token 由 host 在 daemon 模式下用 `psql` 对嵌入式 PostgreSQL 发只读 `SELECT`（`pg_column_size` 与 `llm_requests` 汇总），不写库、不改任何记忆；数据库凭据只从 `~/.pg0/instances/.../instance.json` 读到本机进程内、在每次查询时使用，不外发。
 - **数据不出本机**：读取全部直达本机 Hindsight API（默认 `http://127.0.0.1:9077`）与 `~/.hindsight` 下的文件，不访问任何外部服务，也没有使用统计上报。
 - **唯一的模型调用**：页面卡片的中文摘要，会把当前页面的名称、标签和正文（截断到 14000 字符）发给当前 profile 的默认模型；不发送其他记忆、文档或会话内容。
 - **本仓不含用户数据**：仓库里没有真实记忆内容、没有本机用户名 / 邮箱 / 主机名、没有绝对路径，也没有截图。README 里的 `~/.hindsight/...` 都是占位模板，`<daemonProfile>` 由本机配置决定。
