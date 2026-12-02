@@ -6,7 +6,8 @@
 #   无需用户处理的异步任务写入 ~/.hindsight/profiles/<daemonProfile>.panel-operations.log；
 #   概览「记忆统计与最近活动」合并卡片的下半部从 diag.jsonl 读取 hindsight 的活动事件
 #   （类型 / 触发时间 / 消耗时长），「设置」页把显示次数（1–30，默认 15）写回配置文件的
-#   panel.activityLogLimit；旧 host 缺这些 RPC 时 client 重试两次后提示重启 DSH 或关开插件。
+#   panel.activityLogLimit；旧 host 缺读取接口时 client 重试两次后提示重启 DSH 或关开插件，
+#   保存失败则直接给同样的提示（不重试）。
 # 页面卡片的中文摘要默认走 agentDefaultModel；需要固定路由时给本行加：
 #   config:
 #     provider: <your-provider>
