@@ -55,8 +55,13 @@ function loadPanel(rpcCall) {
       register(meta, component) { if (meta.name === 'main') sandbox.__Main = component; return function () {} },
     },
   }
+  // 每次渲染重置 hook 游标，假 React 才能像真实 React 一样按序取回同一份 state。
+  const Main = function () {
+    hookIndex = 0
+    return sandbox.__Main()
+  }
   plugin.apply(ctx)
-  return { Main: sandbox.__Main, timers }
+  return { Main, timers }
 }
 
 async function tick() {
@@ -109,6 +114,37 @@ async function tick() {
   assert.match(SOURCE, /settingsInvalidRange: '请输入 1–30 之间的整数。'/)
   assert.match(SOURCE, /settingsInvalidRange: 'Enter a whole number between 1 and 30\.'/)
   console.log('ok 3 设置页签与越界提示走 i18n')
+}
+
+// 用例 4：未知 RPC 端点转成可操作提示，真实错误原样保留。
+{
+  const start = SOURCE.indexOf('function rpcErrorMessage(')
+  const end = SOURCE.indexOf('\n    function relTime(', start)
+  assert.ok(start > 0 && end > start, '未找到 rpcErrorMessage 函数')
+  const fnSource = SOURCE.slice(start, end)
+  const sandbox = { t: (key) => key }
+  vm.runInNewContext(fnSource + '\nthis.rpcErrorMessage = rpcErrorMessage', sandbox)
+  const hint = sandbox.rpcErrorMessage({ message: '未知的 RPC 端点: activityLog' }, sandbox.t)
+  assert.equal(hint, 'rpcStaleHost')
+  const enHint = sandbox.rpcErrorMessage({ message: 'not-found' }, sandbox.t)
+  assert.equal(enHint, 'rpcStaleHost')
+  const real = sandbox.rpcErrorMessage({ message: 'connection closed' }, sandbox.t)
+  assert.equal(real, 'connection closed')
+  // 三处 catch 都改用该辅助函数，避免某张卡片仍暴露原始错误串。
+  assert.equal((SOURCE.match(/error: rpcErrorMessage\(error, t\)|message: t\('settingsSaveFailed'\) \+ rpcErrorMessage\(error, t\)/g) || []).length, 4)
+  console.log('ok 4 旧 host 错误转成可操作提示')
+}
+
+// 用例 5：记忆统计与最近活动在同一张卡片里，且只有一个合并标题。
+{
+  assert.match(SOURCE, /statsAndActivity: '记忆统计与最近活动'/)
+  assert.match(SOURCE, /statsAndActivity: 'Memory stats & recent activity'/)
+  const mergedBlock = SOURCE.slice(SOURCE.indexOf("t('statsAndActivity')"), SOURCE.indexOf("t('creditUsage')"))
+  assert.match(mergedBlock, /t\('stats'\)/)
+  assert.match(mergedBlock, /t\('recentActivity'\)/)
+  // 合并块里只有一个 h(Card, null, 起始：统计与活动不再各占一张卡。
+  assert.equal((mergedBlock.match(/h\(Card, null,/g) || []).length, 1)
+  console.log('ok 5 记忆统计与最近活动合并为一张卡片')
 }
 
 console.log('全部通过')
