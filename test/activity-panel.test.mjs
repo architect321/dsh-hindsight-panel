@@ -69,7 +69,7 @@ async function tick() {
   await new Promise((r) => setImmediate(r))
 }
 
-// 用例 1：面板挂载后调用 activityLog 与 panelSettings，且都走 /hindsight-panel 通道。
+// 用例 1：面板挂载后调用 activityLog、panelSettings 与 bankUsage，且都走 /hindsight-panel 通道。
 {
   const calls = []
   const { Main } = loadPanel(async function (channel, method) {
@@ -81,16 +81,19 @@ async function tick() {
   await tick()
   assert.ok(calls.some((c) => c.channel === '/hindsight-panel' && c.method === 'activityLog'))
   assert.ok(calls.some((c) => c.channel === '/hindsight-panel' && c.method === 'panelSettings'))
-  console.log('ok 1 面板挂载调用 activityLog 与 panelSettings')
+  assert.ok(calls.some((c) => c.channel === '/hindsight-panel' && c.method === 'bankUsage'))
+  console.log('ok 1 面板挂载调用 activityLog、panelSettings 与 bankUsage')
 }
 
-// 用例 2：旧 host 没有新 RPC 时，两者各重试两次后停止，不无限排队。
+// 用例 2：旧 host 没有新 RPC 时，三者各重试两次后停止，不无限排队。
 {
   let activity = 0
   let settings = 0
+  let usage = 0
   const { Main, timers } = loadPanel(async function (channel, method) {
     if (method === 'activityLog') { activity += 1; return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: activityLog' } } }
     if (method === 'panelSettings') { settings += 1; return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: panelSettings' } } }
+    if (method === 'bankUsage') { usage += 1; return { ok: false, error: { code: 'not-found', message: '未知的 RPC 端点: bankUsage' } } }
     return { ok: true, value: {} }
   })
   const element = Main()
@@ -98,12 +101,14 @@ async function tick() {
   await tick()
   assert.equal(activity, 1)
   assert.equal(settings, 1)
+  assert.equal(usage, 1)
   const retryTimers = timers.filter((t) => t.ms === 1500)
-  assert.equal(retryTimers.length, 2, '两个新 RPC 各排一次重试')
+  assert.equal(retryTimers.length, 3, '三个新 RPC 各排一次重试')
   for (const timer of retryTimers) timer.fn()
   await tick()
   assert.equal(activity, 2)
   assert.equal(settings, 2)
+  assert.equal(usage, 2)
   console.log('ok 2 新 RPC 失败各重试两次')
 }
 
@@ -131,8 +136,8 @@ async function tick() {
   assert.equal(realNotFound, 'bank not-found')
   const real = sandbox.rpcErrorMessage({ message: 'connection closed' }, sandbox.t)
   assert.equal(real, 'connection closed')
-  // 四条错误路径都改用该辅助函数，避免某张卡片仍暴露原始错误串。
-  assert.equal((SOURCE.match(/error: rpcErrorMessage\(error, t\)|message: t\('settingsSaveFailed'\) \+ rpcErrorMessage\(error, t\)/g) || []).length, 4)
+  // 五条错误路径都改用该辅助函数，避免某张卡片仍暴露原始错误串。
+  assert.equal((SOURCE.match(/error: rpcErrorMessage\(error, t\)|message: t\('settingsSaveFailed'\) \+ rpcErrorMessage\(error, t\)/g) || []).length, 5)
   // 活动错误态只渲染 activity.error，不再拼任何前缀或原始端点串。
   assert.match(SOURCE, /h\('div', \{ className: 'hsp-error' \}, activity\.error\)/)
   assert.ok(SOURCE.indexOf('activityLoadFailed') < 0)
