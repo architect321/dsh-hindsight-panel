@@ -28,7 +28,7 @@
 
 生效方式：client 侧改动刷新页面（Ctrl+R）即可；host 侧（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/activity-log.test.mjs` 与 `node test/activity-panel.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这五条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第五条覆盖面板挂载调用新 RPC、旧 host 失败重试，以及「未知的 RPC 端点」转成可操作提示。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/activity-log.test.mjs` 与 `node test/activity-panel.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这五条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第五条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -41,7 +41,7 @@
 
 ## 页签
 
-- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）、「记忆统计」与「最近活动」合并卡片（不设总标题）、引用率、数据库位置；顶部有「自检并拉起」按钮。合并卡片上半部是事实与观察统计，下半部是最近活动。「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
+- **概览**：记忆库（bank）、运行形态（daemon / API 地址 / 健康状态 / 配置文件）与引用率（两卡并排，引用率在运行形态右侧，窄屏自动变为一列）、「记忆统计」与「最近活动」合并卡片（不设总标题）、数据库位置；顶部有「自检并拉起」按钮。合并卡片上半部是事实与观察统计，下半部是最近活动。「整理操作」一行显示**去重后**的待处理/失败/处理中数量（与「整理」页同源），并带「查看整理操作 →」跳转。
   - **引用率**：在调用过检索工具（`hindsight_search_pages` / `hindsight_list_pages` / `hindsight_read_page` / `hindsight_reflect`，以及改名前的 `*_knowledge_pages` 旧名）的轮次里，回复明确引用 hindsight（"From Hindsight memory"）的比例。口径与 `hindsight-coding-agents stats` 的 credit rate 一致：保存类工具（`ingest_document` / `capture_initiative`）与空调用不算分母；同一 `(harness, session, turn)` 在 `usage.jsonl` 与轮转文件里只取最后一条。卡片先给「全部合计」的引用率与 `引用轮次 / 检索轮次`，再按 bank 列出「按 bank 指标」。数据源是本机 `~/.hindsight/coding-agents-logs/usage.jsonl`（可用 `HINDSIGHT_USAGE_FILE` 改路径），缺失或解析失败时显示空态，不影响面板其余部分。host 侧在 DSH 启动时加载；若打开面板时 host 还没有 `creditUsage` 接口（插件刚更新、DSH 未重启），卡片会在 1.5 秒后自动重试两次——插件在「插件」里关开一次后卡片即可自愈，无需刷新整页。
   - **最近活动**（与「记忆统计」同卡片，位于其下半部）：按触发时间倒序列出 Hindsight 插件最近的活动，每条显示活动类型（如 `retain_ok`、`reflect_failed`、`inject_unchanged`、`pages_ok`、`session_start`）、触发时间、消耗时长与所属 bank 名称。bank 列按以下顺序取值：事件自带的 `bank` 字段 → `usage.jsonl` 里同一 `session` 的 `bank` → 5 秒内相邻事件唯一指向的 bank；都没有时显示「—」。没有 `ms` 字段的事件时长显示「—」。四列左对齐、列间距 50px，并用共享网格让各列跨行对齐。活动跨所有 bank 合并，不受顶部 bank 下拉影响。数据源是本机 `~/.hindsight/coding-agents-logs/diag.jsonl`（及轮转 `.1`，可用 `HINDSIGHT_DIAG_FILE` 改路径），显示条数默认 15、可在「设置」页改为 1–30。若 host 侧尚未加载 `activityLog` 等新接口，重试两次后显示「请重启 DSH 或在『插件』里关闭再打开本插件」的可操作提示，不再显示原始错误串。
 - **设置**：调整「概览 → 最近活动」中活动列表的显示次数（1–30，默认 15）。点「保存设置」后写入配置文件 `panel.activityLogLimit`，概览随即按新次数重新读取；旧版 host 还没有 `panelSettings` / `savePanelSettings` 接口时：读取设置会像其他新 RPC 一样重试两次，保存失败则直接给出与「最近活动」一致的重启提示（保存路径不重试，避免重复写入）。该设置只影响本面板展示，不改动任何记忆内容。

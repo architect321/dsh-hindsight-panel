@@ -141,7 +141,11 @@ async function tick() {
 
 // 用例 5：记忆统计与最近活动在同一张卡片里，卡片不设总标题，活动时长紧跟活动名。
 {
-  const mergedBlock = SOURCE.slice(SOURCE.indexOf("t('stats')"), SOURCE.indexOf("t('creditUsage')"))
+  const statsAt = SOURCE.indexOf("t('stats')")
+  const statsCardAt = SOURCE.lastIndexOf("h(Card, null,", statsAt)
+  const storageCardAt = SOURCE.lastIndexOf("h(Card, null,", SOURCE.indexOf("t('storageSummary')"))
+  assert.ok(statsCardAt > 0 && statsCardAt < storageCardAt, '未找到统计卡与存放位置卡的边界')
+  const mergedBlock = SOURCE.slice(statsCardAt, storageCardAt)
   assert.match(mergedBlock, /t\('recentActivity'\)/)
   // 合并块里只有一个 h(Card, null, 起始：统计与活动不再各占一张卡。
   assert.equal((mergedBlock.match(/h\(Card, null,/g) || []).length, 1)
@@ -181,6 +185,94 @@ async function tick() {
   assert.match(rowBody, /item\.bank === '' \? t\('activityNoBank'\) : item\.bank/)
   assert.match(SOURCE, /activityNoBank: '—'/)
   console.log('ok 5 合并卡片、无总标题、四列左对齐且列间距 50px')
+}
+
+// 用例 6：概览里「引用率」上移到「运行形态」右侧，两卡同一行，且不再排在统计卡之后。
+{
+  const startAt = SOURCE.indexOf('function OverviewTab')
+  const endAt = SOURCE.indexOf('function PagesTab', startAt)
+  assert.ok(startAt > 0 && endAt > startAt, '未找到 OverviewTab 组件')
+  const h = function (type, props) {
+    return {
+      type,
+      props: props === null || props === undefined ? {} : props,
+      children: Array.prototype.slice.call(arguments, 2).flat(Infinity),
+    }
+  }
+  const sandbox = {
+    h,
+    Card: function (props) { return { type: 'Card', props, children: props.children } },
+    Field: function (props) { return { type: 'Field', props, children: props.children } },
+    fmtTime: () => '—',
+    fmtBytes: () => '—',
+    fmtDuration: () => '—',
+  }
+  vm.runInNewContext(SOURCE.slice(startAt, endAt) + '\nthis.OverviewTab = OverviewTab', sandbox)
+  const tree = sandbox.OverviewTab({
+    t: (key) => key,
+    data: {
+      config: null, health: null, storage: null, banks: [], banksError: '',
+      generatedAt: '2026-01-01T00:00:00Z', healthError: '',
+    },
+    bank: '',
+    stats: { status: 'idle', value: null, error: '' },
+    credit: {
+      status: 'ready',
+      value: { all: { creditedTurns: 1, retrievalTurns: 2, creditRate: 0.5 }, banks: [] },
+      error: '',
+    },
+    activity: { status: 'idle', value: null, error: '' },
+    onRecover() {},
+    onOpenOperations() {},
+  })
+  // 卡片本身是 h(Card, ...) 的元素（type 为函数）；标题取自卡片内首个 hsp-card-h 的文字。
+  const headerOf = function (node) {
+    if (node === null || node === undefined || typeof node.type !== 'function') return null
+    const head = (node.children || []).find(function (child) {
+      return child !== null && child !== undefined && child.type === 'div' && child.props.className === 'hsp-card-h'
+    })
+    if (head === undefined) return null
+    return head.children.find(function (child) { return typeof child === 'string' }) || null
+  }
+  // 顶层顺序：tiles、并排容器、统计与活动、存放位置、页脚。
+  assert.equal(tree.children.length, 5, '概览顶层应为 5 块')
+  const cols = tree.children[1]
+  assert.equal(cols.props.className, 'hsp-cols')
+  assert.deepEqual(cols.children.map(headerOf), ['status', 'creditUsage'], '并排容器内应为运行形态在左、引用率在右')
+  assert.equal(headerOf(tree.children[2]), 'stats')
+  assert.equal(headerOf(tree.children[3]), 'storageSummary')
+  // 引用率卡整棵树只渲染一次，且父节点就是并排容器。
+  const nodes = []
+  const walk = function (node) {
+    if (node === null || node === undefined || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    nodes.push(node)
+    ;(node.children || []).forEach(walk)
+  }
+  walk(tree)
+  const creditCards = nodes.filter(function (node) {
+    return typeof node.type === 'function' && headerOf(node) === 'creditUsage'
+  })
+  assert.equal(creditCards.length, 1, '引用率卡应只渲染一次')
+  assert.ok(cols.children.indexOf(creditCards[0]) >= 0, '引用率卡应在并排容器内')
+  // 样式：两列等宽网格、窄屏自动变为一列、容器内卡片不再各自留底边距。
+  const cssStart = SOURCE.indexOf('.hsp-cols{')
+  assert.ok(cssStart >= 0, '缺少 .hsp-cols 样式')
+  const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
+  assert.match(cssRule, /display:grid/)
+  assert.match(cssRule, /grid-template-columns:repeat\(auto-fit,minmax\(min\(320px,100%\),1fr\)\)/)
+  assert.match(cssRule, /gap:12px/)
+  assert.match(SOURCE, /\.hsp-cols>\.hsp-card\{margin-bottom:0\}/)
+  // 去底边距规则按类名匹配，真实 Card 必须仍渲染 section.hsp-card，否则并排间距会静默失效。
+  const cardAt = SOURCE.indexOf('function Card(')
+  const fieldAt = SOURCE.indexOf('function Field(', cardAt)
+  assert.ok(cardAt > 0 && fieldAt > cardAt, '未找到 Card 组件')
+  const cardBox = { h }
+  vm.runInNewContext(SOURCE.slice(cardAt, fieldAt) + '\nthis.Card = Card', cardBox)
+  const cardEl = cardBox.Card({ children: [] })
+  assert.equal(cardEl.type, 'section')
+  assert.equal(cardEl.props.className, 'hsp-card')
+  console.log('ok 6 引用率卡片位于运行形态右侧、两列同排')
 }
 
 console.log('全部通过')
