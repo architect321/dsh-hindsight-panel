@@ -143,9 +143,64 @@ function stringsOf(node, out = []) {
   return out
 }
 
+// 按 class 找出第一个节点，用于核对滚动容器与列表的父子关系。
+function findByClass(tree, name) {
+  let found = null
+  const walk = function (node) {
+    if (found !== null || node === null || node === undefined || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    const className = node.props === undefined ? '' : String(node.props.className || '')
+    if (className.split(/\s+/).indexOf(name) >= 0) { found = node; return }
+    ;(node.children || []).forEach(walk)
+  }
+  walk(tree)
+  return found
+}
+
+// 取出「按 bank 指标」的表头单元格，按列返回文本。
+function creditHeaderCells(tree) {
+  let cells = null
+  const walk = function (node) {
+    if (cells !== null || node === null || node === undefined || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    const className = node.props === undefined ? '' : String(node.props.className || '')
+    if (className.indexOf('hsp-credit-head') >= 0) {
+      cells = (node.children || []).filter(function (child) {
+        return child !== null && typeof child === 'object' && child.props &&
+          /^hsp-credit-(bank|rate|turns|storage|tokens)$/.test(String(child.props.className))
+      }).map(function (child) { return (child.children || []).join('') })
+      return
+    }
+    ;(node.children || []).forEach(walk)
+  }
+  walk(tree)
+  return cells
+}
+
+// 取出「按 bank 指标」的数据行（不含表头），每行按列返回单元格文本。
+function creditRows(tree) {
+  const rows = []
+  const walk = function (node) {
+    if (node === null || node === undefined || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    const className = node.props === undefined ? '' : String(node.props.className || '')
+    if (className.indexOf('hsp-credit-row') >= 0 && className.indexOf('hsp-credit-head') < 0) {
+      const cells = (node.children || []).filter(function (child) {
+        return child !== null && typeof child === 'object' && child.props &&
+          /^hsp-credit-(bank|rate|turns|storage|tokens)$/.test(String(child.props.className))
+      }).map(function (child) { return (child.children || []).join('') })
+      rows.push(cells)
+      return
+    }
+    ;(node.children || []).forEach(walk)
+  }
+  walk(tree)
+  return rows
+}
+
 const bankRow = { bank: 'coding-agent::a', creditedTurns: 1, retrievalTurns: 2, creditRate: 0.5 }
 
-// 用例 3：可用时按 bank 行追加存储与 token，并在卡片底部说明口径与保留期。
+// 用例 3：五列表格，各行按列对齐；底部说明口径与保留期。
 {
   const tree = renderOverview([bankRow], {
     status: 'ready',
@@ -157,26 +212,37 @@ const bankRow = { bank: 'coding-agent::a', creditedTurns: 1, retrievalTurns: 2, 
     },
     error: '',
   })
+  assert.deepEqual(creditRows(tree), [['coding-agent::a', '50%', '1 / 2', '4.0 MB', '4.70M']])
+  assert.deepEqual(creditHeaderCells(tree), [
+    'creditBankCol', 'creditRateCol', 'creditTurnsCol', 'creditStorage', 'creditTokens',
+  ])
+  // 列表必须直接位于滚动容器内：反过来会让 subgrid 与横向滚动兜底同时失效。
+  const scroll = findByClass(tree, 'hsp-credit-scroll')
+  const list = findByClass(tree, 'hsp-credit-list')
+  assert.ok(scroll !== null && list !== null, '缺少滚动容器或表格')
+  assert.ok(scroll.children.indexOf(list) >= 0, '表格应直接位于滚动容器内')
   const text = stringsOf(tree).join(' | ')
-  assert.ok(text.includes('50% · 1 / 2 creditRetrievalTurns · creditStorage 4.0 MB · creditTokens 4.70M'), text)
+  for (const key of ['creditBankCol', 'creditRateCol', 'creditTurnsCol', 'creditStorage', 'creditTokens']) {
+    assert.ok(text.includes(key), '表头缺少 ' + key)
+  }
   assert.ok(text.includes('bankUsageNote · bankUsageRetention 1 daysUnit'), text)
-  console.log('ok 3 按 bank 行显示存储与 token，底部说明保留期')
+  console.log('ok 3 五列表格：bank、引用率、引用 / 检索轮次、本地存储、token')
 }
 
-// 用例 4：本地数据库不可用时行里不出现这两列，只给一条可操作说明。
+// 用例 4：本地数据库不可用时两列显示占位符，列宽仍按五列对齐，并给一条可操作说明。
 {
   const tree = renderOverview([bankRow], {
     status: 'ready',
     value: { available: false, reason: 'no-psql', banks: [], retentionKnown: false, retentionDays: null },
     error: '',
   })
+  assert.deepEqual(creditRows(tree), [['coding-agent::a', '50%', '1 / 2', '—', '—']])
   const text = stringsOf(tree).join(' | ')
-  assert.ok(!text.includes('creditStorage'), '不可用时不应显示存储列')
   assert.ok(text.includes('bankUsageUnavailable · bankUsageNoPsql'), text)
-  console.log('ok 4 不可用时隐藏两列并给出原因')
+  console.log('ok 4 不可用时两列显示占位符并给出原因')
 }
 
-// 用例 5：数据库里有、但没有检索轮次的 bank 也要出现，只显示存储与 token；
+// 用例 5：数据库里有、但没有检索轮次的 bank 也要出现：引用率与轮次为占位符；
 // 999,999 token 显示 1.00M，不被截成 1000.0K。
 {
   const tree = renderOverview([], {
@@ -189,9 +255,22 @@ const bankRow = { bank: 'coding-agent::a', creditedTurns: 1, retrievalTurns: 2, 
     },
     error: '',
   })
-  const text = stringsOf(tree).join(' | ')
-  assert.ok(text.includes('creditStorage 19.1 KB · creditTokens 1.00M'), text)
-  // 没有检索轮次的 bank 行不带引用率段；「全部合计」tile 自己那行不算。
-  assert.ok(!text.includes('creditRetrievalTurns · creditStorage'), text)
-  console.log('ok 5 无检索轮次的 bank 也显示存储与 token，token 边界值显示 1.00M')
+  assert.deepEqual(creditRows(tree), [['coding-agent::workspace', '—', '—', '19.1 KB', '1.00M']])
+  console.log('ok 5 无检索轮次的 bank 也出现在表格里，token 边界值显示 1.00M')
+}
+
+// 用例 6：共享五列网格 + subgrid 的行结构，与活动列表同一套做法；半宽卡片用滚动容器兜底。
+{
+  const cssStart = SOURCE.indexOf('.hsp-credit-row{')
+  assert.ok(cssStart >= 0, '缺少 .hsp-credit-row 样式')
+  const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
+  assert.match(cssRule, /display:grid/)
+  assert.match(cssRule, /grid-template-columns:max-content max-content max-content max-content max-content/)
+  assert.match(cssRule, /column-gap:20px/)
+  assert.match(SOURCE, /\.hsp-credit-scroll\{max-width:100%;overflow-x:auto\}/)
+  assert.match(SOURCE, /\.hsp-credit-list\{display:grid;grid-template-columns:max-content max-content max-content max-content max-content;/)
+  assert.match(SOURCE, /\.hsp-credit-row\{grid-column:1 \/ -1;grid-template-columns:subgrid;justify-content:normal\}\}/)
+  assert.match(SOURCE, /className: 'hsp-credit-scroll'/)
+  assert.match(SOURCE, /className: 'hsp-credit-list'/)
+  console.log('ok 6 五列共享网格，行用 subgrid 跨行对齐，半宽卡片可横向滚动')
 }
