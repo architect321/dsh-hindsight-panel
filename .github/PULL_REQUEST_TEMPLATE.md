@@ -17,13 +17,13 @@
 ## 变更内容
 
 <!-- 先给一个视图（目录树 / diff 摘要 / 调用链任选其一），再逐项列改动对象，让 reviewer 不必回代码找。
-     client 半与 host 半分开写：client 半刷新页面生效；host 半要重启 DSH，或在「插件」里关闭再打开本插件。 -->
+     client 侧与 host 侧分开写：client 侧刷新页面生效；host 侧要重启 DSH，或在「插件」里关闭再打开本插件。 -->
 
 （此处放一个视图：目录树 / diff 摘要 / 调用链）
 
 - 改动对象：`lib/client.js` / `lib/index.js` / `locale/*.json` / `README.md` / `test/` / `package.json` / `cordis.patch.yml` / 其他
 - 新增或改名的文件、标识符、RPC 方法（无则写「无」）：
-- 生效方式：刷新页面（client 半）/ 重启 DSH 或关闭再打开插件（host 半）/ 不涉及
+- 生效方式：刷新页面（client 侧）/ 重启 DSH 或关闭再打开插件（host 侧）/ 不涉及
 
 ## 变更类型
 
@@ -40,14 +40,14 @@
 <!-- 只贴 reviewer 要核的命令与真实输出，不写「已验证」。没跑的写「未跑：<原因>」。
      本机没有 npm（DSH 自带 node 与 pnpm），测试用 node 命令；package.json 的 scripts.test 是同一条命令的别名。 -->
 
-- `node --check lib/client.js`（改了 client 半必跑）：
+- `node --check lib/client.js`（改了 client 侧必跑）：
 - `node test/status-dot.test.mjs`（改了状态标点或相关逻辑必跑）：
 - 其他命令与输出：
 - 未在浏览器目视验证的部分（列出，并说明判定逻辑由哪些用例覆盖）：
 
 ## 影响面与合入风险
 
-- 是否同时改了 client 半与 host 半：
+- 是否同时改了 client 侧与 host 侧：
 - 是否改变 RPC 契约（`probe` / `overview` / `selfCheck` 等方法的入参与返回）：
 - 是否改变对外可见文案（中英文 `locale` 与 `README.md` 是否同步）：
 - 标点或服务状态判定是否改变（由 `test/status-dot.test.mjs` 覆盖）：
