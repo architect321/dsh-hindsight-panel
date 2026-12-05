@@ -28,7 +28,7 @@
 
 生效方式：client 侧改动刷新页面（Ctrl+R）即可；host 侧（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs` 与 `node test/credit-bank-order.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这七条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs`、`node test/credit-bank-order.test.mjs` 与 `node test/host-autostart.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这八条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）；第八条覆盖 host 侧插件加载即自检拉起（延时开关与裁剪、已健康不拉起、冷启动探测到就绪、启动失败 / 端口被占 / 远程模式、最多 5 次探测的上限、卸载中止，以及 `apply` 是否按开关注册延时任务）。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -83,9 +83,20 @@
 
 ## 自检与拉起
 
-重启电脑后，DSH 会随桌面启动，`hindsight-coding-agents` 插件在会话启动时 spawn `daemon-start.js`；本地嵌入模型和重排模型从 `HF_HOME` 缓存加载，通常 20–40 秒后 API 就绪。面板打开时如果 API 还不可用，会**每 5 秒自动探测一次**，就绪后自动刷新。
+DSH 启动后，`hindsight-coding-agents` 插件在会话启动时才 spawn `daemon-start.js`；本地嵌入模型和重排模型从 `HF_HOME` 缓存加载，冷启动实测要 90–130 秒 API 才就绪。面板打开时如果 API 还不可用，会**每 5 秒自动探测一次**，就绪后自动刷新。
 
-**面板打开时会自动拉起（0.4.5 起）**：只重启 DSH（不是重启电脑）时，daemon 会随 DSH 一起退出，而 Hindsight 插件要等下一次会话启动才重新拉起它——这段时间面板会显示「不可用」。所以面板在概览加载后发现 API 不可用时，会等 6 秒后自己跑一次「自检并拉起」（每次打开面板最多一次）；如果发现守护进程已经在启动（例如插件刚在会话启动时拉起的），就只跟随等待、不再重复 spawn。恢复过程会显示在自检卡片里（「启动中… 已等待 Ns」→「记忆库已恢复」）。
+**插件加载时会自动拉起（0.10.0 起）**：host 侧在 `apply` 里挂一个延时任务，默认 3 秒后读配置并先探一次 `/health`；不健康才发起 `selfCheck({ start: true })`，由它 spawn 已安装插件里的 `daemon-start.js`，之后最多再探测 5 次、间隔 30 秒（共 150 秒，覆盖 90–130 秒冷启动），取到就绪或次数用完即结束。拉起失败直接结束、不重开进程、不常驻轮询，下一次 DSH 启动再试。DSH 一启动就把守护进程带起来，不必等用户打开面板或发出第一条消息。只在 `serverMode` 为 `daemon` 时执行，配置文件缺失或 `disabled: true` 时跳过；插件卸载时清掉初始定时器并中止等待循环（已在执行的 `selfCheck` 不打断）。面板页自检与插件加载自检共用同一套 pid / 启动标记判定，并在本插件进程内串行化 spawn：两者同时到达时只会有一次真正拉起，另一次得到「启动中」。会话启动的拉起由 `hindsight-coding-agents` 插件自己发起，不共享这个串行化守卫。
+
+在插件配置里关闭或调整延时：
+
+```yaml
+# cordis.patch.yml，本插件的 insert 项里
+config:
+  autoStart: true        # false 时不在插件加载时拉起，只保留面板按钮与页面自愈
+  autoStartDelayMs: 3000 # 0–60000，默认 3000
+```
+
+**面板打开时会自动拉起（0.4.5 起）**：守护进程由启动器以 detached 方式拉起，DSH 退出不会带走它（2026-12-06 实测：重启 DSH 后同一 pid 的 `/health` 仍 healthy）；它只在被 kill、崩溃或电脑重启后消失，那段时间面板会显示「不可用」。所以面板在概览加载后发现 API 不可用时，会等 6 秒后自己跑一次「自检并拉起」（每次打开面板最多一次）；如果发现守护进程已经在启动（例如插件刚在会话启动时拉起的），就只跟随等待、不再重复 spawn。恢复过程会显示在自检卡片里（「启动中… 已等待 Ns」→「记忆库已恢复」）。
 
 顶部「自检并拉起」按钮提供手动兜底：
 
@@ -93,11 +104,13 @@
 2. API 不可用时，以离线模式（`HF_HUB_OFFLINE=1`、`TRANSFORMERS_OFFLINE=1`）spawn 已安装插件里的 `dist/daemon-start.js --harness dsh`（插件包目录从 profile 的 `node_modules` 自动定位）。启动器把进度写进 `~/.hindsight/coding-agents-logs/plugin.log` 的 `[hindsight:daemon.start]` 行；被 spawn 时的 stdout/stderr 才写到 `~/.hindsight/profiles/<daemonProfile>.panel-start.log`（node 崩溃时才非空）；
 3. 每 3 秒轮询，最长 15 分钟；恢复后自动刷新概览、统计与页面，并在自检卡片里显示最新检查项。等待超时后卡片会列出 `plugin.log` 的启动行、`<daemonProfile>.log` 与 `panel-start.log` 的最新内容——不要再让「启动超时」成为唯一线索。
 
+冷启动耗时构成（2026-12-05 20:34 实测，从 spawn 到 `/health` 就绪共 90 秒）：`uvx` 解析工具环境并起 Python 约 27 秒；Python 导入到 LLM 客户端就绪约 15 秒；REST / MCP 装配约 7 秒；验证 LLM 连接与启动嵌入式 PostgreSQL 约 2 秒；导入 torch / sentence-transformers 到嵌入与重排模型初始化约 35 秒（冷页缓存时见过 65 秒）；模型加载约 3 秒；数据库迁移与 worker 启动约 2 秒。其中约 62 秒来自上游启动链路（`uvx` 环境解析与 torch 导入），插件侧只能把这段等待提前到 DSH 启动，不能压缩它；能压缩它的手段是复用已运行的守护进程、固定 `embedVersion` 或 `embedPackagePath` 避免每次重新解析环境。
+
 启动前会检查 `~/.hindsight/profiles/<daemonProfile>.pid` 和本插件的启动标记；如果检测到守护进程已经在启动，只显示「启动中」，不会重复拉起。判断 pid 时不仅看进程是否存活，还会：
 
 - 用 `tasklist` 核对镜像名：pid 被 Windows 复用给无关进程（比如某个 `chrome.exe`）时，不会再把状态误判成「启动中」而一直不拉起；
 - pid 文件超过 30 分钟仍未就绪时按已卡住处理，允许重新拉起；
-- 端口已监听但 `/health` 不健康时（只重启 DSH 后常见的「孤儿守护进程 + 数据库已断开」），**不会**再起一个抢端口的进程，而是直接提示先停掉占用端口的进程。
+- 端口已监听但 `/health` 不健康时（API 进程还在、它启动的嵌入式数据库已经断开），**不会**再起一个抢端口的进程，而是直接提示先停掉占用端口的进程。
 
 拉起时会给 `daemon-start.js` 带上 `HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT=1800`（已显式设置的环境变量优先）。embed CLI 默认只等 180 秒：首次启动若需要下载 `hindsight-api` 依赖（数百 MB、慢网下要十几分钟），180 秒一到就把下载中的进程杀掉，缓存永远装不完——于是每次点「自检并拉起」都在重复下载、重复失败。把等待上限抬高后，第一次能装完，之后启动恢复为 40 秒左右。
 
@@ -157,7 +170,7 @@ A full page opened from the left sidebar ("Hindsight memory insights", registere
 
 The Operations view lists only tasks that need a human decision — failed tasks with no later task on the same target (retry or delete the record), failed tasks whose completed-history window could not prove they were superseded (delete only), and tasks stuck in processing or queueing (cancel) — and can retry, cancel or delete those records in the local Hindsight service. Tasks that need no action (queued, deferred, running with a fresh heartbeat, or superseded by a later success) are appended as JSONL rows to `~/.hindsight/profiles/<daemonProfile>.panel-operations.log` when the view loads and are not shown; the same file is listed on the Storage tab. When nothing needs action the page reconciles the queue counts with the empty state ("the N queued or failed task(s) will finish on their own, or were already superseded"), so a pending count never sits beside a bare "nothing here". Memory stats and this view use the same de-duplicated operation counts (`exclude_parents=true`), so the overview and this page always agree; the raw `/stats` counters are used only when the operations endpoint is unavailable.
 
-A **Self-check & start** action checks the config, API, database and daemon, and starts the daemon when it is down by spawning the installed `hindsight-coding-agents/dist/daemon-start.js` in offline mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and a raised `HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT`) and polling for up to 15 minutes. Since 0.4.5 the panel also pulls the daemon up **by itself**: a restart of DSH (not the machine) takes the daemon down with it and the Hindsight plugin only starts one at the next session start, so whenever the overview loads with the API down the panel waits 6 seconds and then runs one self-check/start — following an already-running start instead of spawning a second launcher. While the API is down it probes every 5 seconds and refreshes automatically once the daemon comes up, and on failure it lists the tail of `plugin.log`, the daemon log and `panel-start.log` instead of only reporting a timeout.
+A **Self-check & start** action checks the config, API, database and daemon, and starts the daemon when it is down by spawning the installed `hindsight-coding-agents/dist/daemon-start.js` in offline mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and a raised `HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT`) and polling for up to 15 minutes. Since 0.4.5 the panel also pulls the daemon up **by itself**: the daemon is spawned detached and is not taken down by a DSH exit (verified 2026-12-06: the same pid stayed healthy across a DSH restart), so it is only missing after a kill, a crash or a machine reboot; while it is down the overview load waits 6 seconds and runs one self-check/start — following an already-running start instead of spawning a second launcher. Since 0.10.0 the host side does the same **when the plugin loads**: 3 seconds after `apply` (configurable with `autoStart` / `autoStartDelayMs`) it probes `/health` and, when the API is down, runs one self-check/start in daemon mode; it then retries at most 5 times, 30 seconds apart (150 seconds, enough for the 90–130 s cold start), so DSH brings the daemon up without waiting for the panel or a first prompt. The panel page and the plugin-load check share the pid/start-marker checks and serialize their spawns inside this plugin, so only one launcher starts from those two paths; the session-start start belongs to the `hindsight-coding-agents` plugin and does not share that guard. While the API is down it probes every 5 seconds and refreshes automatically once the daemon comes up, and on failure it lists the tail of `plugin.log`, the daemon log and `panel-start.log` instead of only reporting a timeout.
 
 Requires the `hindsight-coding-agents` plugin, a reachable Hindsight server (local daemon by default), and a model route (the profile's `agentDefaultModel`, or `provider`/`model` in this plugin's config). Set `HINDSIGHT_CONFIG` if the plugin config lives elsewhere. The summary, self-check and operations RPCs are part of the host side, so restart DSH or toggle the plugin once after updating it.
 
