@@ -1,6 +1,6 @@
 // 离线验证 host 侧「插件加载即自检拉起」：不碰真实守护进程、不发网络请求。
-// 覆盖：配置归一化、已健康不拉起、冷启动轮询到就绪、启动失败 / 端口被占 / 远程模式、
-// 超时、卸载中止，以及 apply 是否按开关挂上延时任务。
+// 覆盖：配置归一化、已健康不拉起、冷启动探测到就绪、启动失败 / 端口被占 / 远程模式、
+// 最多 5 次探测的上限、卸载中止，以及 apply 是否按开关挂上延时任务。
 // 运行：node test/host-autostart.test.mjs
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -23,13 +23,9 @@ import { apply, autoStartOnLoad, normalizeAutoStart, runAutoStart } from '../lib
   console.log('ok 1 配置归一化：默认 3 秒、0–60 秒裁剪、显式 false 关闭')
 }
 
-/** 假时钟：sleep 直接推进 now，用例不真等。 */
-function fakeClock() {
-  let value = 0
-  return {
-    now: () => value,
-    sleep: async (ms) => { value += ms },
-  }
+/** 假等待：sleep 立即返回，用例不真等。 */
+function fakeWaits() {
+  return { sleep: async () => {} }
 }
 
 /** 按顺序返回探针结果的假 probe，最后一项重复使用。 */
@@ -53,29 +49,27 @@ function sequenceProbe(values) {
     mode: 'daemon',
     probe,
     selfCheck: async () => { started += 1; return { healthy: false } },
-    ...fakeClock(),
+    ...fakeWaits(),
   })
   assert.equal(result.status, 'healthy')
   assert.equal(started, 0)
   console.log('ok 2 已健康时不发起动')
 }
 
-// 用例 3：冷启动从不可用到就绪，按 pollMs 轮询直到探针成功。
+// 用例 3：冷启动从不可用到就绪，按 retryIntervalMs 探测直到成功，并记录用掉几次。
 {
   const { probe, calls } = sequenceProbe([false, false, true])
-  const clock = fakeClock()
   const result = await runAutoStart({
     mode: 'daemon',
     probe,
     selfCheck: async () => ({ healthy: false, start: { started: true, starting: true } }),
-    ...clock,
-    waitMs: 60000,
-    pollMs: 3000,
+    ...fakeWaits(),
+    retryIntervalMs: 3000,
   })
   assert.equal(result.status, 'started')
+  assert.equal(result.attempts, 2)
   assert.equal(calls.length, 3)
-  assert.equal(clock.now(), 6000)
-  console.log('ok 3 不可用 → 拉起 → 轮询到就绪')
+  console.log('ok 3 不可用 → 拉起 → 探测到就绪')
 }
 
 // 用例 4：启动器报错原样返回 failed；端口被孤儿进程占着返回 blocked。
@@ -84,7 +78,7 @@ function sequenceProbe(values) {
     mode: 'daemon',
     probe: async () => ({ reachable: false }),
     selfCheck: async () => ({ healthy: false, error: '找不到 daemon-start.js', start: { error: '找不到 daemon-start.js' } }),
-    ...fakeClock(),
+    ...fakeWaits(),
   })
   assert.equal(failed.status, 'failed')
   assert.equal(failed.error, '找不到 daemon-start.js')
@@ -93,7 +87,7 @@ function sequenceProbe(values) {
     mode: 'daemon',
     probe: async () => ({ reachable: false }),
     selfCheck: async () => ({ healthy: false, error: '端口被占', start: { blocked: 'api-unhealthy' } }),
-    ...fakeClock(),
+    ...fakeWaits(),
   })
   assert.equal(blocked.status, 'blocked')
   assert.equal(blocked.error, '端口被占')
@@ -107,37 +101,38 @@ function sequenceProbe(values) {
     mode: 'daemon',
     probe,
     selfCheck: async () => ({ healthy: false, starting: true, start: { started: false, starting: true, alreadyStarting: true } }),
-    ...fakeClock(),
-    pollMs: 1000,
+    ...fakeWaits(),
+    retryIntervalMs: 1000,
   })
   assert.equal(result.status, 'started')
   console.log('ok 5 已在启动时只跟随等待')
 }
 
-// 用例 6：等待超过 waitMs 返回 timeout；卸载后停止轮询返回 cancelled。
+// 用例 6：默认最多 5 次探测，用完返回 timeout 且不再探；卸载后停止探测返回 cancelled。
 {
+  let probes = 0
   const timeout = await runAutoStart({
     mode: 'daemon',
-    probe: async () => ({ reachable: false }),
+    probe: async () => { probes += 1; return { reachable: false } },
     selfCheck: async () => ({ healthy: false, start: { started: true, starting: true } }),
-    ...fakeClock(),
-    waitMs: 10000,
-    pollMs: 1000,
+    ...fakeWaits(),
+    retryIntervalMs: 1000,
   })
   assert.equal(timeout.status, 'timeout')
+  assert.equal(timeout.attempts, 5)
+  assert.equal(probes, 6, '1 次启动前探测 + 5 次重试')
 
   let ticks = 0
   const cancelled = await runAutoStart({
     mode: 'daemon',
     probe: async () => ({ reachable: false }),
     selfCheck: async () => ({ healthy: false, start: { started: true, starting: true } }),
-    ...fakeClock(),
-    waitMs: 60000,
-    pollMs: 1000,
+    ...fakeWaits(),
+    retryIntervalMs: 1000,
     stopped: () => { ticks += 1; return ticks > 1 },
   })
   assert.equal(cancelled.status, 'cancelled')
-  console.log('ok 6 超时与卸载中止')
+  console.log('ok 6 最多 5 次探测后结束，卸载中止')
 }
 
 // 用例 7：远程 API 模式不碰本机进程；探针抛错按不可用继续走启动。
@@ -147,7 +142,7 @@ function sequenceProbe(values) {
     mode: 'cloud',
     probe: async () => { probed += 1; return { reachable: false } },
     selfCheck: async () => { throw new Error('should not run') },
-    ...fakeClock(),
+    ...fakeWaits(),
   })
   assert.deepEqual(skipped, { status: 'skipped', reason: 'mode' })
   assert.equal(probed, 0)
@@ -157,8 +152,8 @@ function sequenceProbe(values) {
     mode: 'daemon',
     probe: async () => { throw new Error('fetch failed') },
     selfCheck: async () => { checked += 1; return { healthy: false, start: {} } },
-    ...fakeClock(),
-    waitMs: 0,
+    ...fakeWaits(),
+    retries: 0,
   })
   assert.equal(checked, 1)
   assert.equal(result.status, 'timeout')

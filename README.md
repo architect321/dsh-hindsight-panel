@@ -28,7 +28,7 @@
 
 生效方式：client 侧改动刷新页面（Ctrl+R）即可；host 侧（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs`、`node test/credit-bank-order.test.mjs` 与 `node test/host-autostart.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这八条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）；第八条覆盖 host 侧插件加载即自检拉起（延时开关与裁剪、已健康不拉起、冷启动轮询到就绪、启动失败 / 端口被占 / 远程模式 / 超时 / 卸载中止，以及 `apply` 是否按开关注册延时任务）。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs`、`node test/credit-bank-order.test.mjs` 与 `node test/host-autostart.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这八条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）；第八条覆盖 host 侧插件加载即自检拉起（延时开关与裁剪、已健康不拉起、冷启动探测到就绪、启动失败 / 端口被占 / 远程模式、最多 5 次探测的上限、卸载中止，以及 `apply` 是否按开关注册延时任务）。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -85,7 +85,7 @@
 
 DSH 启动后，`hindsight-coding-agents` 插件在会话启动时才 spawn `daemon-start.js`；本地嵌入模型和重排模型从 `HF_HOME` 缓存加载，冷启动实测要 90–130 秒 API 才就绪。面板打开时如果 API 还不可用，会**每 5 秒自动探测一次**，就绪后自动刷新。
 
-**插件加载时会自动拉起（0.10.0 起）**：host 侧在 `apply` 里挂一个延时任务，默认 3 秒后读配置并发起一次 `selfCheck({ start: true })`；API 不健康就 spawn 已安装插件里的 `daemon-start.js`，之后每 3 秒探测一次、最长 15 分钟，恢复后不再重试。DSH 一启动就把守护进程带起来，不必等用户打开面板或发出第一条消息。只在 `serverMode` 为 `daemon` 时执行，配置文件缺失或 `disabled: true` 时跳过；插件卸载时清掉定时器并停止轮询。它与面板页的自检共用同一套 pid / 启动标记判定，并在 host 侧串行化 spawn：面板自检与会话启动同时到达时只会有一次真正拉起，另一次得到「启动中」。
+**插件加载时会自动拉起（0.10.0 起）**：host 侧在 `apply` 里挂一个延时任务，默认 3 秒后读配置并发起一次 `selfCheck({ start: true })`；API 不健康就 spawn 已安装插件里的 `daemon-start.js`，之后最多再探测 5 次、间隔 30 秒（覆盖 90–130 秒冷启动），取到就绪或次数用完即结束。整个过程最多一次 spawn，拉起失败直接结束、不重开进程、不常驻轮询，下一次 DSH 启动再试。DSH 一启动就把守护进程带起来，不必等用户打开面板或发出第一条消息。只在 `serverMode` 为 `daemon` 时执行，配置文件缺失或 `disabled: true` 时跳过；插件卸载时清掉定时器并停止探测。它与面板页的自检共用同一套 pid / 启动标记判定，并在 host 侧串行化 spawn：面板自检与会话启动同时到达时只会有一次真正拉起，另一次得到「启动中」。
 
 在插件配置里关闭或调整延时：
 
