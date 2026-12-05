@@ -207,4 +207,30 @@ function sequenceProbe(values) {
   console.log('ok 9 配置缺失 / 停用 / 远程模式跳过')
 }
 
+// 用例 10：卸载时用 abort 立刻结束正在进行的 30 秒等待，不等计时器自然到期。
+{
+  let released = false
+  let release = null
+  const abort = new Promise((resolve) => { release = resolve })
+  const startedAt = Date.now()
+  const pending = runAutoStart({
+    mode: 'daemon',
+    probe: async () => ({ reachable: false }),
+    selfCheck: async () => ({ healthy: false, start: { started: true, starting: true } }),
+    sleep: () => new Promise(() => {}),
+    retryIntervalMs: 30000,
+    abort,
+    stopped: () => released,
+  })
+  setTimeout(() => {
+    released = true
+    release()
+  }, 0)
+  const result = await pending
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.attempts, 1)
+  assert.ok(Date.now() - startedAt < 1000, '不应等到 30 秒计时器自然到期')
+  console.log('ok 10 卸载时立刻中止在飞等待')
+}
+
 console.log('host-autostart: all ok')
