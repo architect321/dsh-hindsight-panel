@@ -8,6 +8,9 @@
 #   （类型 / 触发时间 / 消耗时长），「设置」页把显示次数（1–30，默认 15）写回配置文件的
 #   panel.activityLogLimit；旧 host 缺读取接口时 client 重试两次后提示重启 DSH 或关开插件，
 #   保存失败则直接给同样的提示（不重试）。
+#   概览在最近的 inject_* / pages_* / reflect_* / recall_* 事件耗时达到 2 秒或失败时
+#   弹出速度优化建议；host 另把仓库自带的 skills/hindsight-speed/SKILL.md 注册为
+#   runtime skill（DSH 提供 skills 服务时），供用户说 Hindsight 慢时加载。
 # 页面卡片的中文摘要默认走 agentDefaultModel；需要固定路由时给本行加：
 #   config:
 #     provider: <your-provider>
