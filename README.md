@@ -28,7 +28,7 @@
 
 生效方式：client 侧改动刷新页面（Ctrl+R）即可；host 侧（`lib/index.js`）的改动要重启 DSH，或在「插件」里把本插件关闭再打开（触发 profile 重组）。
 
-离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs`、`node test/credit-bank-order.test.mjs` 与 `node test/host-autostart.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这八条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）；第八条覆盖 host 侧插件加载即自检拉起（延时开关与裁剪、已健康不拉起、冷启动探测到就绪、启动失败 / 端口被占 / 远程模式、最多 5 次探测的上限、卸载中止，以及 `apply` 是否按开关注册延时任务）。
+离线测试：`node test/status-dot.test.mjs`、`node test/credit-usage.test.mjs`、`node test/credit-retry.test.mjs`、`node test/bank-usage.test.mjs`、`node test/activity-log.test.mjs`、`node test/activity-panel.test.mjs`、`node test/credit-bank-order.test.mjs`、`node test/host-autostart.test.mjs` 与 `node test/speed-tips.test.mjs`（装了 npm 的机器也可 `npm test`，它按顺序跑这九条命令；只用 node，不需要浏览器或额外依赖）。前三条覆盖状态标点、引用率口径与 host 侧滞后时引用率卡片的自愈；第四条覆盖按 bank 的存储与 token 解析、查询只读性，以及五列表格与跨行对齐；第五条覆盖最近活动的条数边界、时间倒序、时长空值与配置写入保护；第六条覆盖面板挂载调用新 RPC、旧 host 失败重试、「未知的 RPC 端点」转成可操作提示，以及概览里「运行形态」与「引用率」并排、引用率在右的卡片顺序；第七条覆盖引用率卡片按 bank 的记忆更新时间从新到旧排序（包含只在存储列出现的 bank、部分字段缺失、时间相同与全部缺失四种情况）；第八条覆盖 host 侧插件加载即自检拉起（延时开关与裁剪、已健康不拉起、冷启动探测到就绪、启动失败 / 端口被占 / 远程模式、最多 5 次探测的上限、卸载中止，以及 `apply` 是否按开关注册延时任务）；第九条覆盖速度优化建议（慢事件的阈值、时间窗口与条数上限，`skills/hindsight-speed/SKILL.md` 的解析与注册，`activityLog` 返回的慢事件汇总，以及面板自动弹窗、手动入口和中英文文案）。
 
 插件配置默认读 `~/.hindsight/coding-agent.json`，与编码代理插件读同一个文件；可用 `HINDSIGHT_CONFIG` 指向别处。
 
@@ -126,6 +126,25 @@ config:
 >
 > 注意：uv 的 tool 环境会按解析设置缓存，切镜像会让缓存重建一次；同一台机器上最好固定用一个镜像，或者不用。
 
+## 速度优化建议与 skill
+
+本仓库自带 agent skill `skills/hindsight-speed/SKILL.md` 与详细记录 `skills/hindsight-speed/references/optimization-plan.md`。host 侧在加载本插件时，如果 DSH 提供 `skills` 服务，会通过 `ctx.inject(['skills'], …)` 拿到注入上下文并调用 `skills.register`，把 `hindsight-speed` 注册为 runtime skill（`source: bundled`）。用户说「Hindsight 慢」「首轮等待久」「记忆注入慢」「TTFT 偏高」时，agent 可以加载这个 skill，按只读排查步骤给出优化项与代价。注册的是文件里的 skill 正文，不改变面板的只读边界。
+
+面板在概览加载 `activityLog` 时，host 会汇总最近 24 小时、最近 50 条关键检索/注入事件（`inject_*` / `pages_*` / `reflect_*` / `recall_*`）：有事件耗时达到 2 秒或名字以 `_failed` 结尾时，`activityLog` 返回的 `slow` 字段给出慢事件数量、最大耗时与最近列表。client 侧在 `slow.count > 0` 时自动弹出可关闭的「Hindsight 速度优化建议」卡片；顶部「速度优化建议」按钮可随时打开。同一面板会话只自动弹出一次，关闭后不再自动弹出。卡片只展示建议，不修改任何 Hindsight 配置，也不写任何记忆。
+
+建议项与 `skills/hindsight-speed/SKILL.md` 保持一致：
+
+- 自动注入保持 `autoInject: "pages"` 与 `injectTimeoutMs: 7000`。`pages` 是纯检索，7 秒预算让新会话首轮在 1–3 秒内拿到真实记忆；实测把超时降到 2000 毫秒时，8 个新会话中有 7 个只注入页面说明，没有 `<hindsight_memory>`。
+- 首轮保持同步等待。把 `preStep` 改成最多等 500 毫秒并后台刷新能让首 token 降到约 1 秒，但首轮会缺自动记忆；用户要求保留首轮记忆后，源码与运行时改动已回退。要提速只能缩短检索本身的耗时。
+- 后台整理并发保持 `defaultBankConfig.consolidation_llm_parallelism: 2`；日志仍见 15–50 秒的 `consolidation` / `retain_extract_facts` 调用时，再考虑降到 1、减少批量或给后台任务换更快的模型 / 降低 reasoning effort，代价是整理与写入变慢。
+- 先补只读打点：在 `hindsight-coding-agents` 的 `diag.jsonl` 给 `inject_ok` / `inject_unchanged` 补 `ms`，并记录 preStep 总耗时、来源与 session；DSH 内置 TTFT 只统计 `step/start → 首 token`，看不到 preStep 与排队。
+- 守护进程冷启动约 90–130 秒。保持它常驻，依赖本插件加载时的自动拉起与 Hindsight 插件会话启动时的拉起；服务未就绪时界面显示「启动中」，不要在首轮直接跳过记忆注入。
+- `maxParallelRetains` 暂不调整（默认 10）。它控制后台 retain / deepen 并发，不是首轮等待的根因；下调会拖慢写入与历史补全、让积压更久，并让退出时未完成的 `flush` 更容易被截断。只有 pages 检索持续慢、出现 429 或 retain 积压时，再降到 4–6 并同时观察队列长度与失败率。
+- 轮次排队（`agent/inbox/spliced → turn/start`）属于 DSH 调度，上一轮仍在运行时新消息会等待它结束；这部分不计入 Hindsight，也不是模型首 token。
+- 保持当前 deepseek-flash 模型；历史 p99 长尾来自旧 kimi 或 327k 输入长度的大上下文。需要进一步降上下文时可裁剪首轮注入的 preamble 或页面数量（当前约 6670 字符），代价是记忆召回与工具引导效果可能下降。
+
+不做的项：不把 `preStep` 改成后台异步注入，不把 `injectTimeoutMs` 降到 2000，不在缺少观测时降低 `maxParallelRetains`，不单纯调大 `reflectTimeoutMs`（当前已不走 reflect 合成），也不把本面板改成可写插件。每一项的实测代价见 `skills/hindsight-speed/references/optimization-plan.md`。
+
 ## 数据来源
 
 - 配置：`~/.hindsight/coding-agent.json`（可用 `HINDSIGHT_CONFIG` 覆盖），决定 `serverMode`、`apiPort`、`daemonProfile`。
@@ -140,6 +159,7 @@ config:
 - 引用率：`~/.hindsight/coding-agents-logs/usage.jsonl`（及轮转的 `usage.jsonl.1`，可用 `HINDSIGHT_USAGE_FILE` 改路径）；host 的 `creditUsage` RPC 只读取这两个 JSONL 文件，不访问网络，也不写任何记忆。
 - 按 bank 的存储与 token：host 的 `bankUsage` RPC 用 pg0 自带的 `psql` 只发只读 `SELECT`，按 `pg_column_size` 汇总嵌入式 PostgreSQL 中每个 bank 的数据量（白名单内带 `bank_id` 的表，外加两张通过归属对象计入的关联表 `unit_entities` / `entity_cooccurrences`；不含索引与公共的 `file_storage`），并从 `llm_requests` 取 `total_tokens` 累计；保留期另读一次 `GET /v1/default/banks/{bank}/llm-requests/stats`。数据库凭据只从 `~/.pg0/instances/hindsight-embed-<daemonProfile>/instance.json` 读进本机进程、在每次查询时使用；查询结果缓存 60 秒（失败结果缓存 30 秒）。只在 `serverMode` 为 `daemon` 时读取，远程 API 模式直接返回不可用。
 - 最近活动：`~/.hindsight/coding-agents-logs/diag.jsonl`（及轮转的 `diag.jsonl.1`，可用 `HINDSIGHT_DIAG_FILE` 改路径）；host 的 `activityLog` RPC 读取 JSONL 并按时间倒序取最近 N 条，不访问网络、不写记忆。`panelSettings` 读、`savePanelSettings` 写配置文件的 `panel.activityLogLimit`（唯一的配置写操作）。
+- 速度建议：`activityLog` 同时对 `diag.jsonl` 最近 24 小时、最近 50 条 `inject_*` / `pages_*` / `reflect_*` / `recall_*` 事件汇总慢事件（耗时 ≥ 2 秒或 `_failed`），结果放在返回值的 `slow` 字段；只读该 JSONL，不扫描其他文件。
 - 存储：`~/.hindsight/coding-agents-logs/`、`~/.pg0/instances/hindsight-embed-<daemonProfile>/`（C 盘目录联接会显示实际位置）。
 
 ## 隐私与免责
@@ -173,6 +193,8 @@ The Operations view lists only tasks that need a human decision — failed tasks
 A **Self-check & start** action checks the config, API, database and daemon, and starts the daemon when it is down by spawning the installed `hindsight-coding-agents/dist/daemon-start.js` in offline mode (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and a raised `HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT`) and polling for up to 15 minutes. Since 0.4.5 the panel also pulls the daemon up **by itself**: the daemon is spawned detached and is not taken down by a DSH exit (verified 2026-12-06: the same pid stayed healthy across a DSH restart), so it is only missing after a kill, a crash or a machine reboot; while it is down the overview load waits 6 seconds and runs one self-check/start — following an already-running start instead of spawning a second launcher. Since 0.10.0 the host side does the same **when the plugin loads**: 3 seconds after `apply` (configurable with `autoStart` / `autoStartDelayMs`) it probes `/health` and, when the API is down, runs one self-check/start in daemon mode; it then retries at most 5 times, 30 seconds apart (150 seconds, enough for the 90–130 s cold start), so DSH brings the daemon up without waiting for the panel or a first prompt. The panel page and the plugin-load check share the pid/start-marker checks and serialize their spawns inside this plugin, so only one launcher starts from those two paths; the session-start start belongs to the `hindsight-coding-agents` plugin and does not share that guard. While the API is down it probes every 5 seconds and refreshes automatically once the daemon comes up, and on failure it lists the tail of `plugin.log`, the daemon log and `panel-start.log` instead of only reporting a timeout.
 
 Requires the `hindsight-coding-agents` plugin, a reachable Hindsight server (local daemon by default), and a model route (the profile's `agentDefaultModel`, or `provider`/`model` in this plugin's config). Set `HINDSIGHT_CONFIG` if the plugin config lives elsewhere. The summary, self-check and operations RPCs are part of the host side, so restart DSH or toggle the plugin once after updating it.
+
+Since 0.11.0 the repository ships the `skills/hindsight-speed/SKILL.md` agent skill (with `references/optimization-plan.md`), and the host side registers it through `ctx.skills.register` when a `skills` service is available, so an agent can load it when the user says Hindsight is slow, the first turn waits long, memory injection is slow, or TTFT is high. The overview's `activityLog` response also carries a `slow` summary over the latest 24 hours and latest 50 critical retrieval/injection events (`inject_*` / `pages_*` / `reflect_*` / `recall_*`); when an event took at least 2 seconds or failed, the panel opens a dismissible **Hindsight speed suggestions** card, and a **Speed suggestions** button opens it at any time. The card only shows suggestions and writes nothing.
 
 ## License
 
