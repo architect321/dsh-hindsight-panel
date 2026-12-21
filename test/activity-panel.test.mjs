@@ -332,7 +332,11 @@ async function tick() {
     return child !== null && child.type === 'button' && child.props.className === 'hsp-btn'
   })
   assert.equal(buttons.length, 3, '头部操作区应保留自检、刷新与速度建议三个按钮')
-  console.log('ok 7 居中壳层、记忆库标题图标与三个头部操作')
+  const tabs = shell.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-tabs'
+  })
+  assert.ok(tabs !== undefined && tabs.props.ref !== null && typeof tabs.props.ref === 'object', '标签栏应挂 ref 供切换后滚入可视区')
+  console.log('ok 7 居中壳层、记忆库标题图标、三个头部操作与标签栏 ref')
 }
 
 console.log('全部通过')

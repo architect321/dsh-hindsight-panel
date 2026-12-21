@@ -15,7 +15,7 @@ const sandbox = {}
 vm.runInNewContext('this.css = ' + literal, sandbox)
 const CSS = sandbox.css
 
-// 用例 1：拼接后的规则括号完整，颜色只来自当前 DSH 主题令牌或其透明混合。
+// 用例 1：拼接后的规则括号完整，颜色只由当前 DSH 主题令牌之间或与 transparent 混合派生。
 {
   assert.ok(CSS.length > 5000, 'CSS 内容过短')
   const openBraces = (CSS.match(/\{/g) || []).length
@@ -46,7 +46,7 @@ const CSS = sandbox.css
   assert.ok(usedTokens.length >= 8, '排版应复用主题令牌')
   assert.deepEqual(usedTokens.filter((token) => !allowedTokens.has(token)), [], '出现主题清单之外的 CSS 变量')
   assert.ok(CSS.includes('color-mix(in srgb,var(--dsw-alias-brand-primary)'), '强调底色应由品牌令牌混合得到')
-  console.log('ok 1 拼接后的 CSS 括号配平，颜色取自 DSH 主题令牌或透明混合')
+  console.log('ok 1 拼接后的 CSS 括号配平，颜色由 DSH 主题令牌之间或与透明色混合派生')
 }
 
 // 用例 2：标题区、居中壳层与标签栏有统一的层级，窄屏不会出现被挤压的单行标签。
@@ -57,7 +57,7 @@ const CSS = sandbox.css
   assert.match(CSS, /\.hsp-mark\{[^}]*width:42px;height:42px;flex:0 0 42px;[^}]*color:var\(--dsw-alias-brand-primary\)/)
   assert.match(CSS, /\.hsp-title\{font-size:22px;font-weight:600;line-height:1\.3;letter-spacing:-\.01em;margin:0\}/)
   assert.match(CSS, /\.hsp-head-actions\{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-top:4px\}/)
-  assert.match(CSS, /\.hsp-tabs\{display:flex;gap:4px;[^}]*margin-bottom:20px;overflow-x:auto;max-width:100%;scrollbar-width:none\}/)
+  assert.match(CSS, /\.hsp-tabs\{display:flex;gap:4px;[^}]*margin-bottom:20px;overflow-x:auto;max-width:100%;scrollbar-width:none;scroll-padding-inline:16px\}/)
   assert.match(CSS, /\.hsp-tab\{flex:0 0 auto;[^}]*border-radius:8px 8px 0 0;white-space:nowrap;[^}]*transition:color 140ms ease,background-color 140ms ease,border-color 140ms ease\}/)
   const mobile = CSS.slice(CSS.indexOf('@media (max-width:720px){'), CSS.indexOf('@media (max-width:440px){'))
   assert.match(mobile, /\.hsp-title\{font-size:20px\}/)
@@ -98,8 +98,36 @@ const CSS = sandbox.css
   assert.match(CSS, /\.hsp-activity:hover\{background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 4%,transparent\)\}/)
   assert.match(CSS, /\.hsp-credit-row:not\(\.hsp-credit-head\):hover\{background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 4%,transparent\)\}/)
   assert.match(CSS, /\.hsp-btn:focus-visible,\.hsp-tab:focus-visible,\.hsp-link:focus-visible,\.hsp-select:focus-visible,\.hsp-input:focus-visible,\.hsp-number:focus-visible,\.hsp-toggle:focus-visible\{outline:2px solid color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 60%,transparent\);outline-offset:2px\}/)
+  const sharedFocusAt = CSS.indexOf('.hsp-btn:focus-visible,.hsp-tab:focus-visible')
+  const tabFocusAt = CSS.indexOf('.hsp-tab:focus-visible{outline-offset:-2px}')
+  assert.ok(sharedFocusAt >= 0 && tabFocusAt > sharedFocusAt, '标签获得独立的内描边覆盖，避免被滚动容器裁切')
   assert.match(CSS, /@media \(prefers-reduced-motion:reduce\)\{\.hsp-btn,\.hsp-tab,\.hsp-pagecard-h\{transition:none\}\}/)
-  console.log('ok 4 两张表各有内部滚动与对齐轨道，悬停、键盘焦点与减少动效规则齐备')
+  console.log('ok 4 两张表各有内部滚动与对齐轨道，标签焦点内描边、悬停与减少动效规则齐备')
+}
+
+// 用例 5：标签由内部操作切换后，把当前激活标签滚入标签栏可视区；缺少布局环境时安全跳过。
+{
+  const startAt = SOURCE.indexOf('function revealActiveTab(')
+  const endAt = SOURCE.indexOf('\n    function fmtDuration(', startAt)
+  assert.ok(startAt > 0 && endAt > startAt, '未找到 revealActiveTab 辅助函数')
+  const sandbox = {}
+  vm.runInNewContext(SOURCE.slice(startAt, endAt) + '\nthis.revealActiveTab = revealActiveTab', sandbox)
+  let selector = ''
+  let options = null
+  const active = { scrollIntoView(value) { options = value } }
+  const nav = { querySelector(value) { selector = value; return active } }
+  sandbox.revealActiveTab(nav)
+  assert.equal(selector, '.hsp-tab-on')
+  assert.equal(options.block, 'nearest')
+  assert.equal(options.inline, 'nearest')
+  assert.doesNotThrow(function () { sandbox.revealActiveTab(null) })
+  assert.doesNotThrow(function () { sandbox.revealActiveTab(undefined) })
+  assert.doesNotThrow(function () { sandbox.revealActiveTab({}) })
+  assert.doesNotThrow(function () { sandbox.revealActiveTab({ querySelector() { return null } }) })
+  assert.doesNotThrow(function () { sandbox.revealActiveTab({ querySelector() { return {} } }) })
+  assert.match(SOURCE, /ref: tabsRef/)
+  assert.match(SOURCE, /React\.useEffect\(function \(\) \{\r?\n\s+revealActiveTab\(tabsRef\.current\)\r?\n\s+\}, \[tab\]\)/)
+  console.log('ok 5 激活标签切换后滚入可视区，缺失布局环境时安全跳过')
 }
 
 console.log('layout-polish: all ok')
