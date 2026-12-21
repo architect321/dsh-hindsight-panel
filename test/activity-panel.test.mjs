@@ -405,11 +405,11 @@ async function tick() {
   assert.equal(runtimeGrid.props.className, 'hsp-kv-grid hsp-runtime-grid')
   assert.equal(statsGrid.props.className, 'hsp-kv-grid hsp-stats-grid')
   assert.deepEqual(runtimeGrid.children.map(function (child) { return child.props.label }), [
-    'mode', 'health', 'disabled', 'api', 'bankTemplate', 'configPath',
-  ], '运行形态顺序应为 模式 / 健康状态 / 插件禁用 / API / 库命名模板 / 配置文件')
+    'mode', 'health', 'disabled', 'bankTemplate', 'api', 'configPath',
+  ], '运行形态顺序应为 模式 / 健康状态 / 插件禁用 / 库命名模板 / API / 配置文件')
   assert.deepEqual(runtimeGrid.children.map(function (child) { return child.props.className }), [
     'hsp-runtime-small', undefined, 'hsp-runtime-small',
-    'hsp-runtime-half', undefined, 'hsp-runtime-full',
+    undefined, 'hsp-runtime-half', 'hsp-runtime-full',
   ], '运行形态应为 3 个摘要格（模式与插件禁用各占 3 轨，健康状态占 6 轨）、2 个连接信息格与 1 个整行路径格')
   assert.equal(runtimeGrid.children[0].children[0], 'daemon')
   assert.equal(runtimeGrid.children[2].children[0], 'no')
@@ -427,6 +427,7 @@ async function tick() {
   assert.equal(decorated.props.className, 'hsp-field hsp-runtime-small')
   const plain = fieldBox.Field({ label: 'L', children: 'V' })
   assert.equal(plain.props.className, 'hsp-field')
+  assert.ok(SOURCE.indexOf('grid-auto-flow:dense') < 0, '不得用 dense 回填导致视觉顺序与 DOM 不一致')
   console.log('ok 8 运行形态与记忆统计采用紧凑属性网格，Field 可追加布局类')
 }
 
