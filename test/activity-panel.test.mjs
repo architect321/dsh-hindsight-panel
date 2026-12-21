@@ -160,7 +160,7 @@ async function tick() {
   assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
   // 「最近活动」是合并卡内的独立分区：上方留白 20px，并用分隔线与统计区区分。
   assert.match(SOURCE, /className: 'hsp-activity-section'/)
-  assert.match(SOURCE, /\.hsp-activity-section\{margin-top:20px;padding-top:18px;border-top:1px solid var\(--dsw-alias-border-l1\)\}/)
+  assert.match(SOURCE, /\.hsp-activity-section\{margin-top:20px;padding-top:12px;border-top:1px solid var\(--dsw-alias-border-l1\)\}/)
   assert.match(SOURCE, /className: 'hsp-card-h hsp-subhead hsp-activity-head'/)
   // 四列左对齐、列间距 32px：活动名与 bank 列占用剩余宽度并可换行；时间与时长保持 max-content。
   const rowStart = SOURCE.indexOf('.hsp-activity{')
@@ -267,16 +267,16 @@ async function tick() {
   })
   assert.equal(creditCards.length, 1, '引用率卡应只渲染一次')
   assert.ok(cols.children.indexOf(creditCards[0]) >= 0, '引用率卡应在并排容器内')
-  // 样式：左窄右宽的主题化两列网格，窄屏折为一列，容器内卡片不再各自留底边距。
+  // 样式：左窄右宽的主题化两列网格，卡片按内容高度收缩，窄屏折为一列。
   const cssStart = SOURCE.indexOf('.hsp-cols{')
   assert.ok(cssStart >= 0, '缺少 .hsp-cols 样式')
   const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
   assert.match(cssRule, /display:grid/)
   assert.match(cssRule, /grid-template-columns:minmax\(300px,.88fr\) minmax\(0,1.35fr\)/)
-  assert.match(cssRule, /gap:16px/)
-  assert.match(cssRule, /align-items:stretch/)
+  assert.match(cssRule, /gap:18px/)
+  assert.match(cssRule, /align-items:start/)
   assert.match(SOURCE, /@media \(max-width:1200px\)\{/)
-  assert.match(SOURCE, /\.hsp-cols\{grid-template-columns:minmax\(0,1fr\)\}\}/)
+  assert.match(SOURCE, /\.hsp-cols\{grid-template-columns:minmax\(0,1fr\)\}/)
   assert.match(SOURCE, /\.hsp-cols>\.hsp-card\{margin-bottom:0\}/)
   // 去底边距规则按类名匹配，真实 Card 必须仍渲染 section.hsp-card，否则并排间距会静默失效。
   const cardAt = SOURCE.indexOf('function Card(')
@@ -287,7 +287,7 @@ async function tick() {
   const cardEl = cardBox.Card({ children: [] })
   assert.equal(cardEl.type, 'section')
   assert.equal(cardEl.props.className, 'hsp-card')
-  console.log('ok 6 引用率卡片位于运行形态右侧，左窄右宽两列同排')
+  console.log('ok 6 引用率卡片位于运行形态右侧，左窄右宽同排且运行形态按内容收缩')
 }
 
 // 用例 7：整页由居中壳层包裹，标题区有主题化记忆库图标，三个头部操作始终在右。
@@ -337,6 +337,97 @@ async function tick() {
   })
   assert.ok(tabs !== undefined && tabs.props.ref !== null && typeof tabs.props.ref === 'object', '标签栏应挂 ref 供切换后滚入可视区')
   console.log('ok 7 居中壳层、记忆库标题图标、三个头部操作与标签栏 ref')
+}
+
+// 用例 8：运行形态与记忆统计用紧凑属性网格；字段类名可追加布局类，不破坏原有调用。
+{
+  const startAt = SOURCE.indexOf('function OverviewTab')
+  const endAt = SOURCE.indexOf('function PagesTab', startAt)
+  assert.ok(startAt > 0 && endAt > startAt, '未找到 OverviewTab 组件')
+  const h = function (type, props) {
+    return {
+      type,
+      props: props === null || props === undefined ? {} : props,
+      children: Array.prototype.slice.call(arguments, 2).flat(Infinity),
+    }
+  }
+  const sandbox = {
+    h,
+    Card: function (props) { return { type: 'Card', props, children: props.children } },
+    Field: function (props) { return { type: 'Field', props, children: props.children } },
+    fmtTime: () => '2026-12-22 02:00',
+    fmtBytes: () => '—',
+    fmtDuration: () => '—',
+  }
+  vm.runInNewContext(SOURCE.slice(startAt, endAt) + '\nthis.OverviewTab = OverviewTab', sandbox)
+  const tree = sandbox.OverviewTab({
+    t: (key) => key,
+    data: {
+      config: {
+        serverMode: 'daemon', apiUrl: 'http://127.0.0.1:9077', path: '~/.hindsight/coding-agent.json',
+        bankId: 'coding-agent::plugin', bankIdTemplate: '', disabled: false, exists: true,
+      },
+      health: { status: 'healthy', database: 'connected' },
+      storage: null, banks: [{ id: 'coding-agent::plugin' }], banksError: '',
+      generatedAt: '2026-12-22T02:00:00Z', healthError: '',
+    },
+    bank: 'coding-agent::plugin',
+    stats: {
+      status: 'ready',
+      value: {
+        factTypes: { world: 3, observation: 2 },
+        lastWriteAt: '2026-12-22T02:00:00Z', lastConsolidatedAt: '2026-12-22T01:00:00Z',
+        pendingOperations: 0, failedOperations: 0, processingOperations: 0,
+      },
+      error: '',
+    },
+    credit: { status: 'idle', value: null, error: '' },
+    usage: { status: 'idle', value: null, error: '' },
+    activity: { status: 'idle', value: null, error: '' },
+    onRecover() {},
+    onOpenOperations() {},
+  })
+  const findClass = function (node, name) {
+    let found = null
+    const visit = function (current) {
+      if (found !== null || current === null || current === undefined || typeof current !== 'object') return
+      if (Array.isArray(current)) { current.forEach(visit); return }
+      const classes = current.props === undefined ? [] : String(current.props.className || '').split(/\s+/)
+      if (classes.indexOf(name) >= 0) { found = current; return }
+      ;(current.children || []).forEach(visit)
+    }
+    visit(node)
+    return found
+  }
+  const runtimeGrid = findClass(tree, 'hsp-runtime-grid')
+  const statsGrid = findClass(tree, 'hsp-stats-grid')
+  assert.ok(runtimeGrid !== null && statsGrid !== null, '缺少运行形态或记忆统计的紧凑网格')
+  assert.equal(runtimeGrid.props.className, 'hsp-kv-grid hsp-runtime-grid')
+  assert.equal(statsGrid.props.className, 'hsp-kv-grid hsp-stats-grid')
+  assert.deepEqual(runtimeGrid.children.map(function (child) { return child.props.label }), [
+    'mode', 'health', 'disabled', 'api', 'bankTemplate', 'configPath',
+  ], '运行形态顺序应为 模式 / 健康状态 / 插件禁用 / API / 库命名模板 / 配置文件')
+  assert.deepEqual(runtimeGrid.children.map(function (child) { return child.props.className }), [
+    'hsp-runtime-small', undefined, 'hsp-runtime-small',
+    'hsp-runtime-half', undefined, 'hsp-runtime-full',
+  ], '运行形态应为 3 个摘要格（模式与插件禁用各占 3 轨，健康状态占 6 轨）、2 个连接信息格与 1 个整行路径格')
+  assert.equal(runtimeGrid.children[0].children[0], 'daemon')
+  assert.equal(runtimeGrid.children[2].children[0], 'no')
+  assert.equal(statsGrid.children.length, 4)
+  assert.deepEqual(statsGrid.children.map(function (child) { return child.props.label }), [
+    'factTypes', 'lastWrite', 'lastConsolidated', 'operations',
+  ], '记忆统计应在同一行容纳四项摘要')
+  assert.ok(statsGrid.children.every(function (child) { return child.props.className === undefined }), '记忆统计四格使用基础属性样式')
+  const fieldAt = SOURCE.indexOf('function Field(')
+  const copyAt = SOURCE.indexOf('function CopyPath(', fieldAt)
+  assert.ok(fieldAt > 0 && copyAt > fieldAt, '未找到 Field 组件')
+  const fieldBox = { h }
+  vm.runInNewContext(SOURCE.slice(fieldAt, copyAt) + '\nthis.Field = Field', fieldBox)
+  const decorated = fieldBox.Field({ label: 'L', className: 'hsp-runtime-small', children: 'V' })
+  assert.equal(decorated.props.className, 'hsp-field hsp-runtime-small')
+  const plain = fieldBox.Field({ label: 'L', children: 'V' })
+  assert.equal(plain.props.className, 'hsp-field')
+  console.log('ok 8 运行形态与记忆统计采用紧凑属性网格，Field 可追加布局类')
 }
 
 console.log('全部通过')
