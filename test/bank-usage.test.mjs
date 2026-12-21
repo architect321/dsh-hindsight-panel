@@ -259,18 +259,23 @@ const bankRow = { bank: 'coding-agent::a', creditedTurns: 1, retrievalTurns: 2, 
   console.log('ok 5 无检索轮次的 bank 也出现在表格里，token 边界值显示 1.00M')
 }
 
-// 用例 6：共享五列网格 + subgrid 的行结构，与活动列表同一套做法；半宽卡片用滚动容器兜底。
+// 用例 6：共享五列网格 + subgrid 的行结构；bank 列吃剩余宽度，数值列右对齐，窄屏由滚动容器兜底。
 {
   const cssStart = SOURCE.indexOf('.hsp-credit-row{')
   assert.ok(cssStart >= 0, '缺少 .hsp-credit-row 样式')
   const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
   assert.match(cssRule, /display:grid/)
-  assert.match(cssRule, /grid-template-columns:max-content max-content max-content max-content max-content/)
-  assert.match(cssRule, /column-gap:20px/)
-  assert.match(SOURCE, /\.hsp-credit-scroll\{max-width:100%;overflow-x:auto\}/)
-  assert.match(SOURCE, /\.hsp-credit-list\{display:grid;grid-template-columns:max-content max-content max-content max-content max-content;/)
+  assert.match(cssRule, /grid-template-columns:minmax\(150px,1fr\) max-content max-content max-content max-content/)
+  assert.match(cssRule, /column-gap:18px/)
+  assert.match(cssRule, /align-items:center/)
+  assert.match(SOURCE, /\.hsp-credit-scroll\{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:2px\}/)
+  assert.match(SOURCE, /\.hsp-credit-list\{display:block;min-width:500px\}/)
+  assert.match(SOURCE, /\.hsp-credit-list\{display:grid;grid-template-columns:minmax\(150px,1fr\) max-content max-content max-content max-content;column-gap:18px;align-items:center\}/)
   assert.match(SOURCE, /\.hsp-credit-row\{grid-column:1 \/ -1;grid-template-columns:subgrid;justify-content:normal\}\}/)
+  assert.match(SOURCE, /\.hsp-credit-rate\{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap\}/)
+  assert.match(SOURCE, /\.hsp-credit-turns,\.hsp-credit-storage,\.hsp-credit-tokens\{[^}]*text-align:right;font-variant-numeric:tabular-nums\}/)
+  assert.match(SOURCE, /\.hsp-credit-head\+\.hsp-credit-row\{border-top:0\}/)
   assert.match(SOURCE, /className: 'hsp-credit-scroll'/)
   assert.match(SOURCE, /className: 'hsp-credit-list'/)
-  console.log('ok 6 五列共享网格，行用 subgrid 跨行对齐，半宽卡片可横向滚动')
+  console.log('ok 6 五列共享网格、bank 列自适应、数值右对齐且窄屏可横向滚动')
 }

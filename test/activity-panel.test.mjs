@@ -144,7 +144,7 @@ async function tick() {
   console.log('ok 4 旧 host 错误转成可操作提示')
 }
 
-// 用例 5：记忆统计与最近活动在同一张卡片里，卡片不设总标题，活动时长紧跟活动名。
+// 用例 5：记忆统计与最近活动在同一张卡片里，卡片不设总标题，活动分区留白 20px。
 {
   const statsAt = SOURCE.indexOf("t('stats')")
   const statsCardAt = SOURCE.lastIndexOf("h(Card, null,", statsAt)
@@ -158,20 +158,27 @@ async function tick() {
   assert.equal((SOURCE.match(/t\('recentActivity'\)/g) || []).length, 1)
   // 删除合并卡总标题：不再有 statsAndActivity 键或渲染。
   assert.ok(SOURCE.indexOf('statsAndActivity') < 0)
-  // 「记忆统计」与「最近活动」之间保留留白（marginTop 20）。
-  assert.match(SOURCE, /marginTop: 20 \} \}, t\('recentActivity'\)/)
-  // 四列左对齐、列间距 50px：行是 grid，四列宽 max-content，column-gap 50px。
+  // 「最近活动」是合并卡内的独立分区：上方留白 20px，并用分隔线与统计区区分。
+  assert.match(SOURCE, /className: 'hsp-activity-section'/)
+  assert.match(SOURCE, /\.hsp-activity-section\{margin-top:20px;padding-top:18px;border-top:1px solid var\(--dsw-alias-border-l1\)\}/)
+  assert.match(SOURCE, /className: 'hsp-card-h hsp-subhead hsp-activity-head'/)
+  // 四列左对齐、列间距 32px：活动名与 bank 列占用剩余宽度并可换行；时间与时长保持 max-content。
   const rowStart = SOURCE.indexOf('.hsp-activity{')
   assert.ok(rowStart >= 0, '缺少 hsp-activity 样式')
   const rowRule = SOURCE.slice(rowStart, SOURCE.indexOf('}', rowStart) + 1)
   assert.match(rowRule, /display:grid/)
-  assert.match(rowRule, /grid-template-columns:max-content max-content max-content max-content/)
-  assert.match(rowRule, /column-gap:50px/)
+  assert.match(rowRule, /grid-template-columns:max-content minmax\(160px,1fr\) max-content minmax\(140px,1fr\)/)
+  assert.match(rowRule, /column-gap:32px/)
+  assert.match(rowRule, /align-items:center/)
   // 共享网格：容器 class 存在，且用 @supports 切到 subgrid，行跨满四列参与同一组轨道。
   assert.match(SOURCE, /className: 'hsp-activity-list'/)
   assert.match(SOURCE, /@supports \(grid-template-columns: subgrid\)/)
   assert.match(SOURCE, /grid-column:1 \/ -1;grid-template-columns:subgrid/)
-  assert.match(SOURCE, /grid-template-columns:max-content max-content max-content max-content;[\s\S]{0,80}column-gap:50px;align-items:baseline/)
+  assert.match(SOURCE, /grid-template-columns:max-content minmax\(160px,1fr\) max-content minmax\(140px,1fr\);column-gap:32px;align-items:center/)
+  // 列表外层单独负责横向滚动，窄屏不会把整张卡片或整页撑宽。
+  assert.match(SOURCE, /className: 'hsp-activity-scroll'/)
+  assert.match(SOURCE, /\.hsp-activity-scroll\{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin\}/)
+  assert.match(SOURCE, /\.hsp-activity-list\{display:block;min-width:680px\}/)
   for (const cls of ['hsp-activity-time', 'hsp-activity-event', 'hsp-activity-duration', 'hsp-activity-bank']) {
     const at = SOURCE.indexOf('.' + cls + '{')
     assert.ok(at >= 0, '缺少 ' + cls + ' 样式')
@@ -189,7 +196,7 @@ async function tick() {
   // bank 列显示 bank 名；没有 bank 的活动显示占位符。
   assert.match(rowBody, /item\.bank === '' \? t\('activityNoBank'\) : item\.bank/)
   assert.match(SOURCE, /activityNoBank: '—'/)
-  console.log('ok 5 合并卡片、无总标题、四列左对齐且列间距 50px')
+  console.log('ok 5 合并卡片、无总标题、活动分区留白 20px、四列左对齐且列间距 32px')
 }
 
 // 用例 6：概览里「引用率」上移到「运行形态」右侧，两卡同一行，且不再排在统计卡之后。
@@ -260,13 +267,16 @@ async function tick() {
   })
   assert.equal(creditCards.length, 1, '引用率卡应只渲染一次')
   assert.ok(cols.children.indexOf(creditCards[0]) >= 0, '引用率卡应在并排容器内')
-  // 样式：两列等宽网格、窄屏自动变为一列、容器内卡片不再各自留底边距。
+  // 样式：左窄右宽的主题化两列网格，窄屏折为一列，容器内卡片不再各自留底边距。
   const cssStart = SOURCE.indexOf('.hsp-cols{')
   assert.ok(cssStart >= 0, '缺少 .hsp-cols 样式')
   const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
   assert.match(cssRule, /display:grid/)
-  assert.match(cssRule, /grid-template-columns:repeat\(auto-fit,minmax\(min\(320px,100%\),1fr\)\)/)
-  assert.match(cssRule, /gap:12px/)
+  assert.match(cssRule, /grid-template-columns:minmax\(300px,.88fr\) minmax\(0,1.35fr\)/)
+  assert.match(cssRule, /gap:16px/)
+  assert.match(cssRule, /align-items:stretch/)
+  assert.match(SOURCE, /@media \(max-width:1200px\)\{/)
+  assert.match(SOURCE, /\.hsp-cols\{grid-template-columns:minmax\(0,1fr\)\}\}/)
   assert.match(SOURCE, /\.hsp-cols>\.hsp-card\{margin-bottom:0\}/)
   // 去底边距规则按类名匹配，真实 Card 必须仍渲染 section.hsp-card，否则并排间距会静默失效。
   const cardAt = SOURCE.indexOf('function Card(')
@@ -277,7 +287,52 @@ async function tick() {
   const cardEl = cardBox.Card({ children: [] })
   assert.equal(cardEl.type, 'section')
   assert.equal(cardEl.props.className, 'hsp-card')
-  console.log('ok 6 引用率卡片位于运行形态右侧、两列同排')
+  console.log('ok 6 引用率卡片位于运行形态右侧，左窄右宽两列同排')
+}
+
+// 用例 7：整页由居中壳层包裹，标题区有主题化记忆库图标，三个头部操作始终在右。
+{
+  const { Main } = loadPanel(async function () { return { ok: true, value: {} } })
+  const wrapper = Main()
+  const tree = wrapper.type(wrapper.props)
+  assert.equal(tree.type, 'div')
+  assert.equal(tree.props.className, 'hsp-root')
+  const style = tree.children.find(function (child) { return child !== null && child.type === 'style' })
+  assert.ok(style !== undefined && typeof style.children[0] === 'string', '根节点应内嵌面板样式')
+  const shell = tree.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-shell'
+  })
+  assert.ok(shell !== undefined, '根节点内应有 .hsp-shell 内容壳层')
+  const head = shell.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-head'
+  })
+  assert.ok(head !== undefined, '壳层内应有标题区')
+  const headMain = head.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-head-main'
+  })
+  const actions = head.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-head-actions'
+  })
+  assert.ok(headMain !== undefined && actions !== undefined)
+  const mark = headMain.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-mark'
+  })
+  assert.ok(mark !== undefined, '标题区应有记忆库图标')
+  assert.equal(mark.props['aria-hidden'], 'true')
+  assert.equal(mark.children[0].type, 'svg')
+  const copy = headMain.children.find(function (child) {
+    return child !== null && child.props !== undefined && child.props.className === 'hsp-head-copy'
+  })
+  assert.ok(copy !== undefined)
+  assert.equal(copy.children[0].type, 'h2')
+  assert.equal(copy.children[0].props.className, 'hsp-title')
+  assert.equal(copy.children[0].children[0], 'Hindsight 记忆洞察')
+  assert.equal(copy.children[1].props.className, 'hsp-sub')
+  const buttons = actions.children.filter(function (child) {
+    return child !== null && child.type === 'button' && child.props.className === 'hsp-btn'
+  })
+  assert.equal(buttons.length, 3, '头部操作区应保留自检、刷新与速度建议三个按钮')
+  console.log('ok 7 居中壳层、记忆库标题图标与三个头部操作')
 }
 
 console.log('全部通过')
