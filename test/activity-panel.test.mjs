@@ -199,7 +199,7 @@ async function tick() {
   console.log('ok 5 合并卡片、无总标题、活动分区留白 20px、四列左对齐且列间距 32px')
 }
 
-// 用例 6：概览里「引用率」上移到「运行形态」右侧，两卡同一行，且不再排在统计卡之后。
+// 用例 6：概览主卡片单列纵向排列，每行只保留一份卡片：运行形态在上、引用率在下。
 {
   const startAt = SOURCE.indexOf('function OverviewTab')
   const endAt = SOURCE.indexOf('function PagesTab', startAt)
@@ -246,14 +246,14 @@ async function tick() {
     if (head === undefined) return null
     return head.children.find(function (child) { return typeof child === 'string' }) || null
   }
-  // 顶层顺序：tiles、并排容器、统计与活动、存放位置、页脚。
+  // 顶层顺序：tiles、主卡片栈、统计与活动、存放位置、页脚。
   assert.equal(tree.children.length, 5, '概览顶层应为 5 块')
-  const cols = tree.children[1]
-  assert.equal(cols.props.className, 'hsp-cols')
-  assert.deepEqual(cols.children.map(headerOf), ['status', 'creditUsage'], '并排容器内应为运行形态在左、引用率在右')
+  const stack = tree.children[1]
+  assert.equal(stack.props.className, 'hsp-card-stack')
+  assert.deepEqual(stack.children.map(headerOf), ['status', 'creditUsage'], '主卡片栈内应为运行形态在上、引用率在下')
   assert.equal(headerOf(tree.children[2]), 'stats')
   assert.equal(headerOf(tree.children[3]), 'storageSummary')
-  // 引用率卡整棵树只渲染一次，且父节点就是并排容器。
+  // 引用率卡整棵树只渲染一次，且父节点就是单列卡片栈，不在同层复制第二份。
   const nodes = []
   const walk = function (node) {
     if (node === null || node === undefined || typeof node !== 'object') return
@@ -266,19 +266,19 @@ async function tick() {
     return typeof node.type === 'function' && headerOf(node) === 'creditUsage'
   })
   assert.equal(creditCards.length, 1, '引用率卡应只渲染一次')
-  assert.ok(cols.children.indexOf(creditCards[0]) >= 0, '引用率卡应在并排容器内')
-  // 样式：左窄右宽的主题化两列网格，卡片按内容高度收缩，窄屏折为一列。
-  const cssStart = SOURCE.indexOf('.hsp-cols{')
-  assert.ok(cssStart >= 0, '缺少 .hsp-cols 样式')
+  assert.equal(stack.children.length, 2, '主卡片栈只放运行形态与引用率两份卡片')
+  assert.ok(stack.children.indexOf(creditCards[0]) >= 0, '引用率卡应在单列卡片栈内')
+  // 样式：主卡片栈始终单列；不再保留两列并排规则。
+  const cssStart = SOURCE.indexOf('.hsp-card-stack{')
+  assert.ok(cssStart >= 0, '缺少 .hsp-card-stack 样式')
   const cssRule = SOURCE.slice(cssStart, SOURCE.indexOf('}', cssStart) + 1)
   assert.match(cssRule, /display:grid/)
-  assert.match(cssRule, /grid-template-columns:minmax\(300px,.88fr\) minmax\(0,1.35fr\)/)
+  assert.match(cssRule, /grid-template-columns:minmax\(0,1fr\)/)
   assert.match(cssRule, /gap:18px/)
-  assert.match(cssRule, /align-items:start/)
-  assert.match(SOURCE, /@media \(max-width:1200px\)\{/)
-  assert.match(SOURCE, /\.hsp-cols\{grid-template-columns:minmax\(0,1fr\)\}/)
-  assert.match(SOURCE, /\.hsp-cols>\.hsp-card\{margin-bottom:0\}/)
-  // 去底边距规则按类名匹配，真实 Card 必须仍渲染 section.hsp-card，否则并排间距会静默失效。
+  assert.ok(cssRule.indexOf('minmax(300px') < 0 && cssRule.indexOf('.88fr') < 0 && cssRule.indexOf('1.35fr') < 0, '主卡片栈不得残留并排比例')
+  assert.ok(SOURCE.indexOf('.hsp-cols') < 0, '旧的两列并排容器不应残留')
+  assert.match(SOURCE, /\.hsp-card-stack>\.hsp-card\{margin-bottom:0\}/)
+  // 去底边距规则按类名匹配，真实 Card 必须仍渲染 section.hsp-card，否则卡片栈间距会静默失效。
   const cardAt = SOURCE.indexOf('function Card(')
   const fieldAt = SOURCE.indexOf('function Field(', cardAt)
   assert.ok(cardAt > 0 && fieldAt > cardAt, '未找到 Card 组件')
@@ -287,7 +287,7 @@ async function tick() {
   const cardEl = cardBox.Card({ children: [] })
   assert.equal(cardEl.type, 'section')
   assert.equal(cardEl.props.className, 'hsp-card')
-  console.log('ok 6 引用率卡片位于运行形态右侧，左窄右宽同排且运行形态按内容收缩')
+  console.log('ok 6 概览主卡片单列纵向排列，每行只保留一份卡片')
 }
 
 // 用例 7：整页由居中壳层包裹，标题区有主题化记忆库图标，三个头部操作始终在右。
@@ -409,8 +409,8 @@ async function tick() {
   ], '运行形态顺序应为 模式 / 健康状态 / 插件禁用 / 库命名模板 / API / 配置文件')
   assert.deepEqual(runtimeGrid.children.map(function (child) { return child.props.className }), [
     'hsp-runtime-small', undefined, 'hsp-runtime-small',
-    undefined, 'hsp-runtime-half', 'hsp-runtime-full',
-  ], '运行形态应为 3 个摘要格（模式与插件禁用各占 3 轨，健康状态占 6 轨）、2 个连接信息格与 1 个整行路径格')
+    'hsp-runtime-small', 'hsp-runtime-half', 'hsp-runtime-full',
+  ], '运行形态宽屏应为两行：模式/健康/禁用；库命名模板/API/配置文件')
   assert.equal(runtimeGrid.children[0].children[0], 'daemon')
   assert.equal(runtimeGrid.children[2].children[0], 'no')
   assert.equal(statsGrid.children.length, 4)
