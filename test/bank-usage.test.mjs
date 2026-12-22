@@ -92,7 +92,7 @@ const SOURCE = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'
 
 function renderOverview(creditBanks, usage) {
   const start = SOURCE.indexOf('function OverviewTab')
-  const end = SOURCE.indexOf('function PagesTab', start)
+  const end = SOURCE.indexOf('function MemoriesTab', start)
   assert.ok(start > 0 && end > start, '未找到 OverviewTab 组件')
   const helpersStart = SOURCE.indexOf('function fmtBytes(')
   const helpersEnd = SOURCE.indexOf('function fmtTime(', helpersStart)

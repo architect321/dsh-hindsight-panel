@@ -135,11 +135,11 @@ const CSS = sandbox.css
   assert.match(CSS, /\.hsp-credit-head\{[^}]*padding-top:2px;padding-bottom:6px;border-bottom:1px solid var\(--dsw-alias-border-l2\)\}/)
   assert.match(CSS, /\.hsp-activity:hover\{background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 4%,transparent\)\}/)
   assert.match(CSS, /\.hsp-credit-row:not\(\.hsp-credit-head\):hover\{background:color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 4%,transparent\)\}/)
-  assert.match(CSS, /\.hsp-btn:focus-visible,\.hsp-tab:focus-visible,\.hsp-link:focus-visible,\.hsp-select:focus-visible,\.hsp-input:focus-visible,\.hsp-number:focus-visible,\.hsp-toggle:focus-visible\{outline:2px solid color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 60%,transparent\);outline-offset:2px\}/)
+  assert.match(CSS, /\.hsp-btn:focus-visible,\.hsp-tab:focus-visible,\.hsp-link:focus-visible,\.hsp-select:focus-visible,\.hsp-input:focus-visible,\.hsp-number:focus-visible\{outline:2px solid color-mix\(in srgb,var\(--dsw-alias-brand-primary\) 60%,transparent\);outline-offset:2px\}/)
   const sharedFocusAt = CSS.indexOf('.hsp-btn:focus-visible,.hsp-tab:focus-visible')
   const tabFocusAt = CSS.indexOf('.hsp-tab:focus-visible{outline-offset:-2px}')
   assert.ok(sharedFocusAt >= 0 && tabFocusAt > sharedFocusAt, '标签获得独立的内描边覆盖，避免被滚动容器裁切')
-  assert.match(CSS, /@media \(prefers-reduced-motion:reduce\)\{\.hsp-btn,\.hsp-tab,\.hsp-pagecard-h\{transition:none\}\}/)
+  assert.match(CSS, /@media \(prefers-reduced-motion:reduce\)\{\.hsp-btn,\.hsp-tab\{transition:none\}\}/)
   console.log('ok 4 两张表各有内部滚动与对齐轨道，标签焦点内描边、悬停与减少动效规则齐备')
 }
 
