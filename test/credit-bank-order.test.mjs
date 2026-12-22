@@ -9,7 +9,7 @@ const SOURCE = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'
 
 function renderOverview(overrides) {
   const startAt = SOURCE.indexOf('function OverviewTab')
-  const endAt = SOURCE.indexOf('function PagesTab', startAt)
+  const endAt = SOURCE.indexOf('function MemoriesTab', startAt)
   assert.ok(startAt > 0 && endAt > startAt, '未找到 OverviewTab 组件')
   const h = function (type, props) {
     return {

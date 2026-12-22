@@ -112,13 +112,16 @@ async function tick() {
   console.log('ok 2 新 RPC 失败各重试两次')
 }
 
-// 用例 3：设置页签与越界提示走 i18n，没有硬编码文案。
+// 用例 3：设置页签已移除；最近活动显示次数控件迁到概览活动卡头，越界提示走 i18n。
 {
-  assert.match(SOURCE, /tabButton\('settings', t\('tabsSettings'\)\)/)
+  assert.equal(SOURCE.indexOf("tabButton('settings'"), -1)
+  assert.equal(SOURCE.indexOf('function SettingsTab'), -1)
+  assert.match(SOURCE, /t\('settingActivityLimit'\)/)
+  assert.match(SOURCE, /className: 'hsp-setting-row'/)
   assert.match(SOURCE, /message: t\('settingsInvalidRange'\)/)
   assert.match(SOURCE, /settingsInvalidRange: '请输入 1–30 之间的整数。'/)
   assert.match(SOURCE, /settingsInvalidRange: 'Enter a whole number between 1 and 30\.'/)
-  console.log('ok 3 设置页签与越界提示走 i18n')
+  console.log('ok 3 设置页签已移除，显示次数控件在概览活动卡头且越界提示走 i18n')
 }
 
 // 用例 4：未知 RPC 端点转成可操作提示，真实错误原样保留。
@@ -202,7 +205,7 @@ async function tick() {
 // 用例 6：概览主卡片单列纵向排列，每行只保留一份卡片：运行形态在上、引用率在下。
 {
   const startAt = SOURCE.indexOf('function OverviewTab')
-  const endAt = SOURCE.indexOf('function PagesTab', startAt)
+  const endAt = SOURCE.indexOf('function MemoriesTab', startAt)
   assert.ok(startAt > 0 && endAt > startAt, '未找到 OverviewTab 组件')
   const h = function (type, props) {
     return {
@@ -342,7 +345,7 @@ async function tick() {
 // 用例 8：运行形态与记忆统计用紧凑属性网格；字段类名可追加布局类，不破坏原有调用。
 {
   const startAt = SOURCE.indexOf('function OverviewTab')
-  const endAt = SOURCE.indexOf('function PagesTab', startAt)
+  const endAt = SOURCE.indexOf('function MemoriesTab', startAt)
   assert.ok(startAt > 0 && endAt > startAt, '未找到 OverviewTab 组件')
   const h = function (type, props) {
     return {
